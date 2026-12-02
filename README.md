@@ -12,9 +12,9 @@
 
 | เครื่องมือ | เวอร์ชัน |
 |---|---|
-| Node.js | 22 ขึ้นไป (ต้องมี `node:sqlite`) — CI ใช้ Node 22 |
+| Node.js | 22 ขึ้นไป (ต้องมี `node:sqlite`) — CI ใช้ Node 22.23.5 |
 | pnpm | 10 (โปรเจกต์ใช้ `pnpm-lock.yaml` ไม่มี `package-lock.json`) |
-| Python | 3.12 + `openpyxl` ตาม `requirements.txt` (เฉพาะเมื่อรันสคริปต์สกัด/ทดสอบข้อมูลจาก Excel) |
+| Python | 3.12 + `openpyxl` ตาม `requirements.txt` (เฉพาะเมื่อรันสคริปต์สกัด/ทดสอบข้อมูลจาก Excel) — CI ใช้ 3.12.16 |
 
 ## โครงสร้างโปรเจกต์
 
@@ -109,11 +109,11 @@ pnpm run test:server       # 4) node --test server/
 pnpm exec vite build       # 5) production build
 ```
 
-CI (`.github/workflows/ci.yml`) รันทั้ง 5 ขั้นนี้บน Ubuntu + Node 22 + pnpm 10 ทุกครั้งที่ push และ pull request
+CI (`.github/workflows/ci.yml`) รันทั้ง 5 ขั้นนี้บน Ubuntu + Node 22.23.5 + pnpm 10.34.9 ทุกครั้งที่ push และ pull request
 โดยมี `pnpm install --frozen-lockfile` เป็นขั้นเตรียมก่อนหน้า และเพิ่มขั้น `pnpm run test:data` (Python 3.12 + `openpyxl`)
 ต่อจากขั้น API tests เพื่อตรวจว่าข้อมูลที่สกัดจาก Excel ตรงกับไฟล์ที่ commit ไว้
 
-เพื่อให้รอบ CI ซ้ำได้ผลเดิม: action ทุกตัว pin ด้วย commit SHA (มีชื่อ tag กำกับใน comment), pnpm ล็อกที่ `10.34.9`
+เพื่อให้รอบ CI ซ้ำได้ผลเดิม: action ทุกตัว pin ด้วย commit SHA (มีชื่อ tag กำกับใน comment), Node/Python/pnpm ล็อกที่ `22.23.5` / `3.12.16` / `10.34.9`
 และเปิด cache ของ pnpm/pip (pip ใช้ hash ของ `requirements.txt` เป็น key)
 
 ## ข้อมูลและสคริปต์เสริม
