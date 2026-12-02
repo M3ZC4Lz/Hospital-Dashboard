@@ -38,7 +38,11 @@ pnpm dev
 (ใช้ `127.0.0.1` ไม่ใช่ `localhost` เพราะบน Windows `localhost` อาจชี้ไป `::1` แล้ว proxy ต่อ API ไม่ติด;
 เปลี่ยนปลายทางได้ด้วย `VITE_API_TARGET`)
 
-ถ้ายังไม่เปิด API เว็บยังใช้งานได้จากไฟล์ `src/data/dataset.json` (topbar จะแสดง “ไฟล์สำรอง” และแก้ไขไม่ได้)
+ครั้งแรกจะพบหน้าเข้าสู่ระบบ ใช้บัญชีนำร่อง (ดูหัวข้อ “การยืนยันตัวตน”) — สิทธิ์ถูกกำหนดจากเซิร์ฟเวอร์
+สลับเองในเบราว์เซอร์ไม่ได้อีกแล้ว
+
+ถ้ายังไม่เปิด API เว็บยังใช้งานได้จากไฟล์ `src/data/dataset.json` (กด “ดูข้อมูลจากไฟล์สำรอง” ที่หน้าเข้าสู่ระบบ;
+topbar จะแสดง “ไฟล์สำรอง” และแก้ไขไม่ได้)
 
 ### โหมดข้อมูลทดสอบ
 
@@ -66,8 +70,37 @@ cp .env.sample .env
 |---|---|---|
 | `PORT` | `8787` | พอร์ตของ API |
 | `DB_PATH` | `server/data/nursing.sqlite` | ที่เก็บไฟล์ SQLite (ใช้ `:memory:` สำหรับทดลองได้) |
+| `DIST_DIR` | `dist` | โฟลเดอร์ไฟล์เว็บสำหรับโหมด production |
+| `NURSING_PASSWORDS` | — | JSON กำหนดรหัสผ่านจริง เช่น `{"pilot-nurse":"..."}`; ไม่ตั้ง = ใช้รหัสผ่านเริ่มต้นสำหรับพัฒนา |
+| `COOKIE_SECURE` | — | ตั้ง `1` เมื่อเสิร์ฟผ่าน HTTPS เพื่อให้คุกกี้มี `Secure` |
+| `TRUST_PROXY` | — | ตั้ง `1` เมื่ออยู่หลัง reverse proxy ที่เชื่อถือได้ เพื่อใช้ `X-Forwarded-For` จำกัดอัตรา per IP |
 
 > ตัวแปรที่ขึ้นต้นด้วย `VITE_` จะถูกฝังลงบันเดิลฝั่งเบราว์เซอร์ — ห้ามใส่ความลับ
+
+## การยืนยันตัวตน
+
+- เข้าสู่ระบบที่ `POST /api/login` ด้วยชื่อผู้ใช้/รหัสผ่าน แล้วเซิร์ฟเวอร์ออกคุกกี้
+  `nursing_session` (`HttpOnly`, `SameSite=Strict`, อายุ 12 ชั่วโมง)
+- สิทธิ์ (`nurse` / `exec` / `data`) อ่านจากเซสชันฝั่งเซิร์ฟเวอร์เท่านั้น
+  หัวข้อ `x-pilot-user` ถูกยกเลิกและใช้ไม่ได้แล้ว
+- ออกจากระบบด้วยปุ่ม “ออกจากระบบ” หรือ `POST /api/logout`
+- จำกัดการลองรหัสผ่าน 8 ครั้ง/10 นาทีต่อ IP และจำกัดการบันทึก 120 ครั้ง/นาทีต่อบัญชี
+
+บัญชีนำร่องและรหัสผ่านเริ่มต้น (ใช้เฉพาะเครื่องพัฒนา):
+
+| บัญชี | สิทธิ์ | รหัสผ่านเริ่มต้น |
+|---|---|---|
+| `pilot-nurse` | พยาบาลวิชาชีพ | `nurse-pilot-2569` |
+| `pilot-exec` | ผู้บริหาร | `exec-pilot-2569` |
+| `pilot-data` | ผู้รับผิดชอบข้อมูล | `data-pilot-2569` |
+
+ตั้งรหัสจริงก่อนใช้งานจริง:
+
+```bash
+NURSING_PASSWORDS='{"pilot-nurse":"...","pilot-exec":"...","pilot-data":"..."}' pnpm server
+```
+
+ยังไม่มี SSO — ต้องต่อระบบยืนยันตัวตนของโรงพยาบาลก่อนใช้กับผู้ใช้จริง
 
 ## รัน API server
 
@@ -81,16 +114,30 @@ PORT=8788 DB_PATH=/tmp/test.sqlite pnpm server
 ตรวจว่า API ทำงาน:
 
 ```bash
-curl http://localhost:8787/api/health                        # {"ok":true} — ไม่ต้องใช้ header
-curl -H 'x-pilot-user: pilot-data' http://localhost:8787/api/dataset   # เส้นทางอื่นต้องมี header
+curl http://localhost:8787/api/health                        # {"ok":true} — ไม่ต้องเข้าสู่ระบบ
+curl -c jar.txt -X POST http://localhost:8787/api/login \
+  -H 'content-type: application/json' \
+  -d '{"user":"pilot-data","password":"data-pilot-2569"}'
+curl -b jar.txt http://localhost:8787/api/dataset            # เส้นทางอื่นต้องมีคุกกี้เซสชัน
 ```
 
-การยืนยันตัวตนเป็น **โหมดนำร่อง**: ฝั่งเว็บส่ง header `x-pilot-user` ตามสิทธิ์ที่เลือกใน topbar
-(`pilot-nurse` / `pilot-data` / `pilot-exec`) ยังไม่มี SSO — ใช้ได้เฉพาะเดโมภายในเท่านั้น
+### โหมด production (เซิร์ฟเวอร์เดียว)
 
-เส้นทางหลัก: `/api/health`, `/api/meta`, `/api/dataset`, `/api/periods`, `/api/units`, `/api/metrics`,
-`/api/cells`, `/api/records`, `/api/entries`, `/api/entries/history`, `/api/conflicts`, `/api/audit`,
-`/api/periods/:period/lock`
+API เสิร์ฟไฟล์เว็บจาก `dist/` ให้ด้วย ไม่ต้องรัน Vite แยก:
+
+```bash
+pnpm build
+COOKIE_SECURE=1 NURSING_PASSWORDS='{"pilot-data":"..."}' pnpm server   # http://localhost:8787
+```
+
+- ตั้ง reverse proxy (Caddy/Nginx) ทำ HTTPS แล้วส่งต่อพอร์ต 8787
+- ตั้ง `COOKIE_SECURE=1` เฉพาะเมื่อเปิดผ่าน HTTPS และ `TRUST_PROXY=1` เมื่อ proxy เป็นของผู้ที่เราควบคุม
+- สำรองฐานข้อมูลด้วย `pnpm run backup` และตั้งเวลารันอัตโนมัติ
+- ถ้า `dist/` ไม่มี เซิร์ฟเวอร์จะตอบ 503 พร้อมคำแนะนำ
+
+เส้นทางหลัก: `/api/health`, `/api/meta`, `/api/login`, `/api/logout`, `/api/session`,
+`/api/dataset`, `/api/periods`, `/api/units`, `/api/metrics`, `/api/cells`, `/api/records`,
+`/api/entries`, `/api/entries/history`, `/api/conflicts`, `/api/audit`, `/api/periods/:period/lock`
 
 ## รันเทสต์
 
