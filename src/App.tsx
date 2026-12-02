@@ -12,6 +12,9 @@ import { DATA, IS_SAMPLE_DATA, META, ROLES, dateLabel, periodLabel } from './lib
 import type { RoleId } from './lib/model';
 import { useConflictRegistry } from './lib/conflicts';
 import { dataSourceInfo, switchToFileData, isFileMode, switchToLiveData } from './lib/dataSource';
+import { getSession, logout } from './lib/api';
+import type { SessionUser } from './lib/api';
+import Login from './components/Login';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
 type PageId = 'dashboard' | 'entry' | 'records' | 'builder' | 'explorer' | 'quality' | 'dictionary';
@@ -123,10 +126,9 @@ export default function App() {
     const p = new URLSearchParams(window.location.search).get('page');
     return p === 'entry' || p === 'records' || p === 'builder' || p === 'explorer' || p === 'quality' || p === 'dictionary' ? p : 'dashboard';
   });
-  const [role, setRole] = useState<RoleId>(() => {
-    const saved = localStorage.getItem('nursing.role');
-    return saved === 'exec' || saved === 'data' || saved === 'nurse' ? saved : 'nurse';
-  });
+  const [session, setSession] = useState<SessionUser | null>(null);
+  const [authState, setAuthState] = useState<'checking' | 'ready'>(() => (isFileMode() ? 'ready' : 'checking'));
+  const [apiOffline, setApiOffline] = useState(false);
   const [threshold, setThreshold] = useState<number>(() => {
     const saved = Number(localStorage.getItem('nursing.threshold'));
     return Number.isFinite(saved) && saved >= 1 ? saved : META.suppressionDefaultN;
@@ -143,8 +145,26 @@ export default function App() {
   }, [page]);
 
   useEffect(() => {
-    localStorage.setItem('nursing.role', role);
-  }, [role]);
+    localStorage.removeItem('nursing.role');
+  }, []);
+
+  useEffect(() => {
+    if (isFileMode()) return;
+    let alive = true;
+    getSession()
+      .then((user) => {
+        if (alive && user) setSession(user);
+      })
+      .catch(() => {
+        if (alive) setApiOffline(true);
+      })
+      .finally(() => {
+        if (alive) setAuthState('ready');
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     localStorage.setItem('nursing.threshold', String(threshold));
@@ -163,8 +183,32 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const role: RoleId = session?.role ?? 'nurse';
   const activeRole = ROLES.find((r) => r.id === role) ?? ROLES[0];
   const source = dataSourceInfo();
+
+  async function signOut() {
+    await logout();
+    setSession(null);
+  }
+
+  if (!isFileMode() && !session) {
+    if (authState === 'checking') {
+      return (
+        <div className="boot-screen" role="status" aria-live="polite">
+          <span className="boot-spinner" aria-hidden="true" />
+          <span>กำลังตรวจสอบสิทธิ์…</span>
+        </div>
+      );
+    }
+    return (
+      <Login
+        onSuccess={() => window.location.reload()}
+        onFileMode={switchToFileData}
+        apiOffline={apiOffline}
+      />
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -237,14 +281,21 @@ export default function App() {
                 ออกจากโหมดนำเสนอ
               </button>
             ) : null}
-            <label className="role-select" title={`${activeRole.detail} · โหมดนำร่อง: สลับสิทธิ์ได้เฉพาะในเบราว์เซอร์นี้ ยังไม่มีการยืนยันตัวตน`}>
-              <span>สิทธิ์การใช้งาน</span>
-              <select value={role} onChange={(e) => setRole(e.target.value as RoleId)}>
-                {ROLES.map((r) => (
-                  <option key={r.id} value={r.id}>{r.label}</option>
-                ))}
-              </select>
-            </label>
+            {session ? (
+              <>
+                <span className="user-chip" title="สิทธิ์ถูกกำหนดจากเซิร์ฟเวอร์">
+                  <span className="user-name">{session.user}</span>
+                  <span className="user-role">{activeRole.label}</span>
+                </span>
+                <button type="button" className="btn small" onClick={signOut}>
+                  ออกจากระบบ
+                </button>
+              </>
+            ) : (
+              <span className="pill soft" title="โหมดอ่านไฟล์สำรองในเครื่อง แก้ไขไม่ได้">
+                โหมดไฟล์สำรอง
+              </span>
+            )}
           </div>
         </header>
 

@@ -7,7 +7,8 @@ import '@fontsource/sarabun/500.css';
 import '@fontsource/sarabun/600.css';
 import '@fontsource/sarabun/700.css';
 import './styles.css';
-import { loadRemoteDataset } from './lib/dataSource';
+import { isFileMode, loadRemoteDataset } from './lib/dataSource';
+import { getSession } from './lib/api';
 
 async function boot() {
   const root = createRoot(document.getElementById('root')!);
@@ -18,7 +19,10 @@ async function boot() {
     </div>,
   );
   try {
-    await loadRemoteDataset();
+    // อย่าขอข้อมูลก่อนยืนยันสิทธิ์ ไม่อย่างนั้นจะได้ 401 และตกไปใช้ไฟล์สำรองโดยไม่ตั้งใจ
+    if (isFileMode()) return;
+    const session = await getSession().catch(() => null);
+    if (session) await loadRemoteDataset();
   } finally {
     root.render(
       <StrictMode>

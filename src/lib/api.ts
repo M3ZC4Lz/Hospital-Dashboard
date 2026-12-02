@@ -1,8 +1,7 @@
-const PILOT_BY_ROLE: Record<string, string> = {
-  nurse: 'pilot-nurse',
-  exec: 'pilot-exec',
-  data: 'pilot-data',
-};
+export interface SessionUser {
+  user: string;
+  role: 'nurse' | 'exec' | 'data';
+}
 
 export class ApiError extends Error {
   status: number;
@@ -15,20 +14,37 @@ export class ApiError extends Error {
   }
 }
 
-function currentPilotUser(): string {
-  const role = localStorage.getItem('nursing.role') ?? 'nurse';
-  return PILOT_BY_ROLE[role] ?? 'pilot-nurse';
-}
-
+/** ทุกคำขอใช้คุกกี้เซสชันฝั่งเซิร์ฟเวอร์ ไม่มีการส่งสิทธิ์จากเบราว์เซอร์เอง */
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  headers.set('x-pilot-user', currentPilotUser());
   if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
-  const res = await fetch(path, { ...init, headers });
+  const res = await fetch(path, { ...init, headers, credentials: 'same-origin' });
   const text = await res.text();
   const body = text ? JSON.parse(text) : null;
   if (!res.ok) throw new ApiError(res.status, body);
   return body as T;
+}
+
+export async function getSession(): Promise<SessionUser | null> {
+  try {
+    const data = await apiFetch<{ user: SessionUser }>('/api/session');
+    return data.user ?? null;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) return null;
+    throw err;
+  }
+}
+
+export async function login(user: string, password: string): Promise<SessionUser> {
+  const data = await apiFetch<{ user: SessionUser }>('/api/login', {
+    method: 'POST',
+    body: JSON.stringify({ user, password }),
+  });
+  return data.user;
+}
+
+export async function logout(): Promise<void> {
+  await apiFetch<{ ok: boolean }>('/api/logout', { method: 'POST' }).catch(() => undefined);
 }
 
 export function apiAvailable(): boolean {

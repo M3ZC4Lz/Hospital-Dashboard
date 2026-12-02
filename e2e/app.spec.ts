@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { login, passwordFor } from './auth';
 
 test('แดชบอร์ดโหลดได้ และไม่มี accessibility violation ระดับ critical', async ({ page }) => {
+  await login(page);
   await page.goto('/?page=dashboard');
   await expect(page.getByText('รายงานฝ่ายการพยาบาล')).toBeVisible();
   await expect(page.locator('.app-shell')).toBeVisible();
@@ -12,6 +14,7 @@ test('แดชบอร์ดโหลดได้ และไม่มี acc
 });
 
 test('ตารางข้อมูลแสดงผล และส่งออก CSV ได้', async ({ page }) => {
+  await login(page);
   await page.goto('/?page=records');
   await expect(page.getByRole('heading', { name: 'ตารางข้อมูล' })).toBeVisible();
 
@@ -23,10 +26,21 @@ test('ตารางข้อมูลแสดงผล และส่งอ�
 });
 
 test('ผู้บริหารเปิดหน้ากรอกข้อมูลไม่ได้', async ({ page }) => {
-  await page.goto('/?page=dashboard');
-  await page.locator('.role-select select').selectOption('exec');
+  await login(page, 'pilot-exec');
   await page.goto('/?page=entry');
 
   await expect(page.getByText('ไม่มีสิทธิ์เข้าถึงการกรอกข้อมูล')).toBeVisible();
   await expect(page.getByRole('button', { name: /กรอกข้อมูล/ })).toHaveCount(0);
+});
+
+test('รหัสผ่านผิดเข้าสู่ระบบไม่ได้ และส่งหัวข้อสิทธิ์เองไม่ผ่าน', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('ชื่อผู้ใช้').fill('pilot-data');
+  await page.getByLabel('รหัสผ่าน').fill(`${passwordFor('pilot-data')}-wrong`);
+  await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
+  await expect(page.getByText('เข้าสู่ระบบไม่สำเร็จ')).toBeVisible();
+  await expect(page.locator('.app-shell')).toHaveCount(0);
+
+  const forged = await page.request.get('/api/units', { headers: { 'x-pilot-user': 'pilot-data' } });
+  expect(forged.status()).toBe(401);
 });
