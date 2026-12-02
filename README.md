@@ -113,6 +113,9 @@ CI (`.github/workflows/ci.yml`) รันทั้ง 5 ขั้นนี้บ
 โดยมี `pnpm install --frozen-lockfile` เป็นขั้นเตรียมก่อนหน้า และเพิ่มขั้น `pnpm run test:data` (Python 3.12 + `openpyxl`)
 ต่อจากขั้น API tests เพื่อตรวจว่าข้อมูลที่สกัดจาก Excel ตรงกับไฟล์ที่ commit ไว้
 
+เพื่อให้รอบ CI ซ้ำได้ผลเดิม: action ทุกตัว pin ด้วย commit SHA (มีชื่อ tag กำกับใน comment), pnpm ล็อกที่ `10.34.9`
+และเปิด cache ของ pnpm/pip (pip ใช้ hash ของ `requirements.txt` เป็น key)
+
 ## ข้อมูลและสคริปต์เสริม
 
 ติดตั้ง dependency ฝั่ง Python ก่อน (เวอร์ชันถูกล็อกไว้ใน `requirements.txt`):
