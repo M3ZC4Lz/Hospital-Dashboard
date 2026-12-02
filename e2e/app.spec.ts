@@ -33,6 +33,17 @@ test('ผู้บริหารเปิดหน้ากรอกข้อ�
   await expect(page.getByRole('button', { name: /กรอกข้อมูล/ })).toHaveCount(0);
 });
 
+test('หน้านี้คุณภาพแสดงความครบถ้วนรายหน่วย–เดือน', async ({ page }) => {
+  await login(page, 'pilot-data');
+  await page.goto('/?page=quality');
+
+  await expect(page.getByRole('heading', { name: 'ความครบถ้วนรายหน่วย–เดือน' })).toBeVisible();
+  const table = page.locator('.completeness-table');
+  await expect(table).toBeVisible();
+  await expect(table.locator('tbody tr')).toHaveCount(14);
+  await expect(table.getByText('W.5', { exact: true })).toBeVisible();
+});
+
 test('รหัสผ่านผิดเข้าสู่ระบบไม่ได้ และส่งหัวข้อสิทธิ์เองไม่ผ่าน', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('ชื่อผู้ใช้').fill('pilot-data');
