@@ -30,6 +30,18 @@ server/data/backup*.sqlite
 *.sqlite.bak
 *.db.bak
 
+# Python
+__pycache__/
+*.py[cod]
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+
+# ไฟล์สำรองฐานข้อมูล (สร้างด้วย pnpm run backup)
+backups/
+
 # OS / editor
 .DS_Store
 Thumbs.db

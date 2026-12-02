@@ -14,6 +14,12 @@ const as = (user) => ({ 'x-pilot-user': user });
 const get = (db, user, path, search = '') =>
   handle(db, { method: 'GET', path, query: new URLSearchParams(search), headers: as(user), body: undefined });
 
+/** version ปัจจุบันของเซลล์ (undefined = ยังไม่มีแถว) */
+const versionOf = (db, period, unit, metric) =>
+  get(db, 'pilot-data', '/api/entries', `period=${period}&unit=${unit}`).body.values.find(
+    (v) => v.metric === metric,
+  )?.version;
+
 test('schema has web-entry columns on cells', () => {
   const db = setup();
   const cols = db.prepare('PRAGMA table_info(cells)').all().map((c) => c.name);
@@ -93,7 +99,7 @@ test('PUT is a partial upsert and leaves other cells unchanged', () => {
   const res = put(db, 'pilot-data', '/api/entries', {
     period: '2026-10',
     unit: 'W5',
-    values: [{ metric: 'new_admit', value: 91, flag: 'ok' }],
+    values: [{ metric: 'new_admit', value: 91, flag: 'ok', version: target.version }],
   });
   assert.equal(res.status, 200);
   const after = get(db, 'pilot-data', '/api/entries', 'period=2026-10&unit=W5').body.values;
@@ -104,10 +110,11 @@ test('PUT is a partial upsert and leaves other cells unchanged', () => {
 
 test('warnings block save until confirmed', () => {
   const db = setup();
+  const version = versionOf(db, '2026-10', 'W5', 'new_admit');
   const blocked = put(db, 'pilot-data', '/api/entries', {
     period: '2026-10',
     unit: 'W5',
-    values: [{ metric: 'new_admit', value: 0, flag: 'ok' }],
+    values: [{ metric: 'new_admit', value: 0, flag: 'ok', version }],
   });
   assert.equal(blocked.status, 409);
   assert.ok(blocked.body.warnings.length > 0);
@@ -115,9 +122,78 @@ test('warnings block save until confirmed', () => {
     period: '2026-10',
     unit: 'W5',
     confirmWarnings: true,
-    values: [{ metric: 'new_admit', value: 0, flag: 'ok' }],
+    values: [{ metric: 'new_admit', value: 0, flag: 'ok', version }],
   });
   assert.equal(saved.status, 200);
+});
+
+test('stale version is rejected with 409 and keeps the newer value', () => {
+  const db = setup();
+  const before = get(db, 'pilot-data', '/api/entries', 'period=2026-10&unit=W5').body.values.find(
+    (v) => v.metric === 'new_admit',
+  );
+  const first = put(db, 'pilot-data', '/api/entries', {
+    period: '2026-10',
+    unit: 'W5',
+    confirmWarnings: true,
+    values: [{ metric: 'new_admit', value: 77, flag: 'ok', version: before.version }],
+  });
+  assert.equal(first.status, 200);
+
+  const stale = put(db, 'pilot-data', '/api/entries', {
+    period: '2026-10',
+    unit: 'W5',
+    confirmWarnings: true,
+    values: [{ metric: 'new_admit', value: 55, flag: 'ok', version: before.version }],
+  });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.conflicts[0].reason, 'stale');
+  assert.equal(stale.body.conflicts[0].metric, 'new_admit');
+  assert.equal(stale.body.conflicts[0].expected, before.version);
+  assert.equal(stale.body.conflicts[0].current, before.version + 1);
+  assert.equal(stale.body.conflicts[0].value, 77);
+
+  const after = get(db, 'pilot-data', '/api/entries', 'period=2026-10&unit=W5').body.values.find(
+    (v) => v.metric === 'new_admit',
+  );
+  assert.equal(after.value, 77);
+});
+
+test('existing cells reject writes without a version', () => {
+  const db = setup();
+  const before = get(db, 'pilot-data', '/api/entries', 'period=2026-10&unit=W5').body.values.find(
+    (v) => v.metric === 'new_admit',
+  );
+  const res = put(db, 'pilot-data', '/api/entries', {
+    period: '2026-10',
+    unit: 'W5',
+    confirmWarnings: true,
+    values: [{ metric: 'new_admit', value: 88, flag: 'ok' }],
+  });
+  assert.equal(res.status, 409);
+  assert.equal(res.body.conflicts[0].reason, 'version_required');
+  assert.equal(res.body.conflicts[0].current, before.version);
+  assert.match(res.body.error, /version/);
+
+  const after = get(db, 'pilot-data', '/api/entries', 'period=2026-10&unit=W5').body.values.find(
+    (v) => v.metric === 'new_admit',
+  );
+  assert.equal(after.value, before.value);
+});
+
+test('new cells still save without a version', () => {
+  const db = setup();
+  const res = put(db, 'pilot-data', '/api/entries', {
+    period: '2026-11',
+    unit: 'W5',
+    confirmWarnings: true,
+    values: [{ metric: 'new_admit', value: 88, flag: 'ok' }],
+  });
+  assert.equal(res.status, 200);
+  const saved = get(db, 'pilot-data', '/api/entries', 'period=2026-11&unit=W5').body.values.find(
+    (v) => v.metric === 'new_admit',
+  );
+  assert.equal(saved.value, 88);
 });
 
 test('web entry overrides a pending conflict and records a decision', () => {
@@ -125,11 +201,12 @@ test('web entry overrides a pending conflict and records a decision', () => {
   const conflict = db
     .prepare("SELECT key, unit, metric, period FROM conflicts WHERE unit IS NOT NULL LIMIT 1")
     .get();
+  const version = versionOf(db, conflict.period, conflict.unit, conflict.metric);
   const res = put(db, 'pilot-data', '/api/entries', {
     period: conflict.period,
     unit: conflict.unit,
     confirmWarnings: true,
-    values: [{ metric: conflict.metric, value: 103, flag: 'ok' }],
+    values: [{ metric: conflict.metric, value: 103, flag: 'ok', version }],
   });
   assert.equal(res.status, 200);
   const decision = db.prepare('SELECT status, reviewer FROM decisions WHERE key = ?').get(conflict.key);
@@ -144,7 +221,7 @@ test('history records old and new values with reason', () => {
     period: '2026-10',
     unit: 'W5',
     reason: 'แก้ตามเอกสารต้นฉบับ',
-    values: [{ metric: 'new_admit', value: 92, flag: 'ok' }],
+    values: [{ metric: 'new_admit', value: 92, flag: 'ok', version: versionOf(db, '2026-10', 'W5', 'new_admit') }],
   });
   const res = get(db, 'pilot-data', '/api/entries/history', 'period=2026-10&unit=W5&metric=new_admit');
   assert.equal(res.status, 200);
@@ -188,17 +265,18 @@ test('locked period blocks nurse but data can edit with a reason', () => {
     values: [{ metric: 'new_admit', value: 90, flag: 'ok' }],
   });
   assert.equal(nurse.status, 403);
+  const version = versionOf(db, '2026-10', 'W5', 'new_admit');
   const noReason = put(db, 'pilot-data', '/api/entries', {
     period: '2026-10',
     unit: 'W5',
-    values: [{ metric: 'new_admit', value: 90, flag: 'ok' }],
+    values: [{ metric: 'new_admit', value: 90, flag: 'ok', version }],
   });
   assert.equal(noReason.status, 400);
   const ok = put(db, 'pilot-data', '/api/entries', {
     period: '2026-10',
     unit: 'W5',
     reason: 'แก้หลังปิดงวดตามเอกสาร',
-    values: [{ metric: 'new_admit', value: 90, flag: 'ok' }],
+    values: [{ metric: 'new_admit', value: 90, flag: 'ok', version }],
   });
   assert.equal(ok.status, 200);
   const audit = get(db, 'pilot-data', '/api/audit');

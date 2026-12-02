@@ -11,6 +11,11 @@ import sys
 import unittest
 from pathlib import Path
 
+# คอนโซล Windows อาจเป็น cp1252 — กัน crash ตอนพิมพ์ผลทดสอบภาษาไทย
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8")
+
 ROOT = Path(__file__).resolve().parent.parent
 DATA_FILE = ROOT / "src" / "data" / "dataset.json"
 QUALITY_FILE = ROOT / "src" / "data" / "quality.json"

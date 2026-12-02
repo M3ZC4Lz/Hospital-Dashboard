@@ -46,7 +46,7 @@ test('informational conflict still shows seed value; web entry overrides', () =>
     period: '2026-09',
     unit: 'W4',
     confirmWarnings: true,
-    values: [{ metric: 'w4_patients', value: 103, flag: 'ok' }],
+    values: [{ metric: 'w4_patients', value: 103, flag: 'ok', version: seedRow.body.records[0].version }],
   });
   assert.equal(saved.status, 200);
 

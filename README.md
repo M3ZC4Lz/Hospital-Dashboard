@@ -97,7 +97,12 @@ pnpm test              # unit test ฝั่งเว็บ (vitest)
 pnpm run test:server   # API test (node --test server/)
 pnpm run test:data     # ตรวจความถูกต้องของข้อมูลที่สกัดจาก Excel (Python)
 pnpm run test:data:sample
+pnpm run test:e2e      # E2E (Playwright) — สตาร์ท API บนพอร์ต 8788 ใช้ DB ในหน่วยความจำ
 ```
+
+E2E ใช้ Vite พอร์ต 5184 และ API พอร์ต 8788 โดย proxy ชี้ด้วย `VITE_API_TARGET`
+ทำให้ไม่แตะ `server/data/nursing.sqlite` เลย — ครั้งแรกต้องติดตั้งเบราว์เซอร์ด้วย
+`pnpm exec playwright install chromium`
 
 ## ตรวจคุณภาพโค้ด (ตรงกับ CI)
 
@@ -112,6 +117,8 @@ pnpm exec vite build       # 5) production build
 CI (`.github/workflows/ci.yml`) รันทั้ง 5 ขั้นนี้บน Ubuntu + Node 22.23.5 + pnpm 10.34.9 ทุกครั้งที่ push และ pull request
 โดยมี `pnpm install --frozen-lockfile` เป็นขั้นเตรียมก่อนหน้า และเพิ่มขั้น `pnpm run test:data` (Python 3.12 + `openpyxl`)
 ต่อจากขั้น API tests เพื่อตรวจว่าข้อมูลที่สกัดจาก Excel ตรงกับไฟล์ที่ commit ไว้
+จากนั้นรัน E2E ด้วย Playwright (ติดตั้ง Chromium ใน CI) และมี job `windows` แยกที่รัน API tests + data tests
+เพื่อจับปัญหาข้ามระบบปฏิบัติการ (เช่น CRLF)
 
 เพื่อให้รอบ CI ซ้ำได้ผลเดิม: action ทุกตัว pin ด้วย commit SHA (มีชื่อ tag กำกับใน comment), Node/Python/pnpm ล็อกที่ `22.23.5` / `3.12.16` / `10.34.9`
 และเปิด cache ของ pnpm/pip (pip ใช้ hash ของ `requirements.txt` เป็น key)

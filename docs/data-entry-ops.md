@@ -39,11 +39,30 @@ node node_modules\vite\bin\vite.js --port 5184
 
 ## สำรองข้อมูล
 
-```powershell
-Copy-Item server\data\nursing.sqlite "backup\nursing-$(Get-Date -Format yyyyMMdd).sqlite"
+```bash
+pnpm run backup                 # -> backups/nursing-YYYYMMDD-HHmm.sqlite
+BACKUP_KEEP_DAYS=30 pnpm run backup
 ```
 
-สำรองทั้งไฟล์รวม `-wal`/`-shm` หรือหยุด server ก่อนคัดลอก.
+สคริปต์ใช้ `VACUUM INTO` (สำรองได้ขณะเซิร์ฟเวอร์ทำงาน) แล้วเปิดไฟล์สำรองตรวจว่า
+จำนวนแถวใน `cells` ตรงกับต้นทาง — ถ้าไม่ตรงจะโยน error และไม่ถือว่าสำเร็จ
+เก็บไฟล์ย้อนหลัง 14 วันโดยค่าเริ่มต้น (`BACKUP_KEEP_DAYS`), โฟลเดอร์ `backups/` ถูก ignore ไม่ขึ้น Git
+
+ตัวแปรที่ใช้: `DB_PATH` (ต้นทาง), `BACKUP_DIR` (ปลายทาง), `BACKUP_KEEP_DAYS`
+
+### กู้คืน
+
+```bash
+# 1) หยุดเซิร์ฟเวอร์ก่อน เพื่อไม่ให้มี -wal ค้าง
+# 2) เก็บของเดิมไว้เผื่อกรณีผิดพลาด
+mv server/data/nursing.sqlite server/data/nursing.before-restore.sqlite
+# 3) เอาไฟล์สำรองไปแทน
+cp backups/nursing-20261202-1004.sqlite server/data/nursing.sqlite
+# 4) สตาร์ทเซิร์ฟเวอร์แล้วตรวจ /api/health และจำนวนแถว
+pnpm server
+```
+
+หลังกู้คืน ระบบจะสร้าง `-wal`/`-shm` ใหม่เอง; อย่าลบไฟล์ `-wal` ของฐานข้อมูลที่กำลังใช้งาน
 
 ## นำเข้าข้อมูลทั้งหมดจาก Excel
 
@@ -67,13 +86,15 @@ python scripts\entry_payload.py --period 2026-10 --unit W5 --apply http://localh
 ```
 
 - dry-run พิมพ์ JSON; `--apply` ส่งด้วย `pilot-data`
+- `--apply` จะดึง version ล่าสุดจาก `/api/entries` มาใส่ทุกเซลล์ที่มีอยู่แล้ว เพราะ `PUT /api/entries`
+  บังคับ `version` เมื่อเซลล์มีอยู่ (กันการเขียนทับ) — เซลล์ใหม่ส่งโดยไม่มี version ได้
 - ใช้เมื่อต้องการ migrate ค่าเก่าที่ตรวจแล้ว ไม่ใช่การ import Excel สด
 - การ import Excel สดยังต้องผ่าน `scripts/extract.py` ก่อน
 
 ## ตรวจสอบ
 
 ```powershell
-node --test "server/*.test.mjs"
+pnpm run test:server          # node --test "server/*.test.mjs"
 node node_modules\vitest\vitest.mjs run
 node node_modules\typescript\bin\tsc --noEmit
 node node_modules\eslint\bin\eslint.js .

@@ -21,7 +21,7 @@ function audit(db, user, action, detail) {
   );
 }
 
-function datasetFor(db) {
+function datasetFor(db, user) {
   const kv = (key) => {
     const row = db.prepare('SELECT value FROM kv WHERE key = ?').get(key);
     return row ? JSON.parse(row.value) : null;
@@ -29,11 +29,17 @@ function datasetFor(db) {
   const meta = kv('meta');
   const categories = kv('categories') ?? {};
   const units = db.prepare('SELECT data FROM units ORDER BY id').all().map((r) => JSON.parse(r.data));
-  const metrics = db.prepare('SELECT data FROM metrics ORDER BY id').all().map((r) => JSON.parse(r.data));
+  const metrics = db
+    .prepare('SELECT data FROM metrics ORDER BY id')
+    .all()
+    .map((r) => JSON.parse(r.data))
+    .filter((m) => canViewMetric(user.role, m));
+  const visibleMetrics = new Set(metrics.map((m) => m.id));
   const sources = db.prepare('SELECT sheet, role, note FROM sources ORDER BY idx').all();
   const rows = db
     .prepare('SELECT period, unit, metric, value, status, source_idx FROM cells ORDER BY period, unit, metric')
     .all()
+    .filter((r) => visibleMetrics.has(r.metric))
     .map((r) => [r.period, r.unit, r.metric, r.value, r.status, r.source_idx]);
   const decisions = Object.fromEntries(
     db
@@ -239,7 +245,13 @@ function putEntries(db, user, body) {
     });
     for (const e of check.errors) errors.push({ metric: metricId, ...e });
     for (const w of check.warnings) warnings.push({ metric: metricId, ...w });
-    items.push({ metric: metricId, value: flag === 'ok' ? value : null, flag, note: raw.note ?? null });
+    items.push({
+      metric: metricId,
+      value: flag === 'ok' ? value : null,
+      flag,
+      note: raw.note ?? null,
+      version: Number.isInteger(raw.version) ? raw.version : null,
+    });
   }
   if (errors.length) return { status: 400, body: { errors, warnings: [] } };
   if (warnings.length && !body?.confirmWarnings) return { status: 409, body: { errors: [], warnings } };
@@ -268,12 +280,37 @@ function putEntries(db, user, body) {
   );
   const webIdx = db.prepare("SELECT idx FROM sources WHERE sheet = 'กรอกในเว็บ'").get()?.idx ?? 0;
 
+  const stale = [];
   db.exec('BEGIN');
   try {
     for (const item of items) {
       const prev = db
-        .prepare('SELECT value, COALESCE(flag, status) AS flag FROM cells WHERE period = ? AND unit = ? AND metric = ?')
+        .prepare('SELECT value, COALESCE(flag, status) AS flag, version FROM cells WHERE period = ? AND unit = ? AND metric = ?')
         .get(period, unit, item.metric);
+      if (item.version !== null) {
+        if (!prev || prev.version !== item.version) {
+          stale.push({
+            reason: 'stale',
+            metric: item.metric,
+            expected: item.version,
+            current: prev?.version ?? null,
+            value: prev?.value ?? null,
+            flag: prev?.flag ?? null,
+          });
+          continue;
+        }
+      } else if (prev) {
+        // เซลล์มีอยู่แล้วต้องส่ง version มาเสมอ — ไม่รับการเขียนแบบไม่ตรวจ version
+        stale.push({
+          reason: 'version_required',
+          metric: item.metric,
+          expected: null,
+          current: prev.version,
+          value: prev.value,
+          flag: prev.flag,
+        });
+        continue;
+      }
       upsert.run(
         period,
         unit,
@@ -302,6 +339,20 @@ function putEntries(db, user, body) {
       for (const c of unresolved.all(unit, item.metric, period)) {
         decide.run(c.key, 'primary', user.user, 'แก้ไขโดยหน่วยงาน', now);
       }
+    }
+    if (stale.length) {
+      db.exec('ROLLBACK');
+      const needsVersion = stale.some((item) => item.reason === 'version_required');
+      return {
+        status: 409,
+        body: {
+          error: needsVersion
+            ? 'ต้องระบุ version ของเซลล์ที่มีอยู่แล้ว — โหลดข้อมูลล่าสุดก่อนบันทึก'
+            : 'ข้อมูลถูกแก้ไขโดยผู้ใช้อื่น',
+          conflicts: stale,
+          warnings: [],
+        },
+      };
     }
     const current = Number(db.prepare("SELECT value FROM kv WHERE key = 'entriesVersion'").get()?.value ?? 1);
     db.prepare("INSERT INTO kv (key, value) VALUES ('entriesVersion', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
@@ -445,7 +496,7 @@ export function handle(db, { method, path, query, headers, body }) {
   const user = authenticate(headers);
   if (!user) return fail(401, 'ต้องเข้าสู่ระบบ');
 
-  if (method === 'GET' && path === '/api/dataset') return datasetFor(db);
+  if (method === 'GET' && path === '/api/dataset') return datasetFor(db, user);
   if (method === 'GET' && path === '/api/periods') return periodsFor(db);
 
   if (method === 'GET' && path === '/api/units') {

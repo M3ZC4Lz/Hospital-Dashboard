@@ -3,6 +3,10 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.23.5",
+    "pnpm": ">=10"
+  },
   "scripts": {
     "dev": "vite",
     "dev:sample": "vite --mode sample",
@@ -13,8 +17,10 @@
     "data:sample": "python scripts/make_sample_data.py",
     "lint": "eslint .",
     "server": "node server/index.mjs",
+    "backup": "node scripts/backup.mjs",
     "test:server": "node --test \"server/*.test.mjs\"",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "test:data": "python scripts/test_extract.py",
     "test:data:sample": "python scripts/test_sample_data.py"
   },
@@ -24,7 +30,9 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^5.0.0",
