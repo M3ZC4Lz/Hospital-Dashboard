@@ -212,6 +212,7 @@ python scripts/extract.py --source "สถิติรายงานประ�
 
 - [`docs/data-entry-ops.md`](docs/data-entry-ops.md) — วิธีใช้งานหน้ากรอกข้อมูล, สิทธิ์, ล็อกงวด, สำรองข้อมูล
 - [`docs/user-guide-th.md`](docs/user-guide-th.md) — คู่มือผู้ใช้ภาษาไทย (พยาบาล/ผู้บริหาร/ผู้ดูแลข้อมูล)
+- [`docs/data-confirmation-2569.md`](docs/data-confirmation-2569.md) — หนังสือขอตรวจสอบ/ยืนยันค่าที่ขัดแย้ง พร้อมเลขเซลล์
 - [`docs/data-audit-2026-11-30.md`](docs/data-audit-2026-11-30.md) — ประเด็นข้อมูลที่ค้างตรวจ
 
 ## ข้อจำกัดที่ทราบ
