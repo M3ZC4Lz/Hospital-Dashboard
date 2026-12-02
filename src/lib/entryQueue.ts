@@ -1,0 +1,87 @@
+import { apiFetch } from './api';
+
+export interface QueuedEntry {
+  id: string;
+  period: string;
+  unit: string;
+  reason?: string;
+  confirmWarnings: boolean;
+  values: unknown[];
+  queuedAt: string;
+}
+
+const KEY = 'nursing.entry.queue.v1';
+
+/** รวมคิว: หนึ่งรายการต่องวด+หน่วย (บันทึกใหม่ทับของเก่า) */
+export function mergeQueue(queue: QueuedEntry[], next: QueuedEntry): QueuedEntry[] {
+  return [...queue.filter((item) => item.period !== next.period || item.unit !== next.unit), next];
+}
+
+export function loadQueue(): QueuedEntry[] {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is QueuedEntry =>
+        Boolean(item) &&
+        typeof (item as QueuedEntry).period === 'string' &&
+        typeof (item as QueuedEntry).unit === 'string' &&
+        Array.isArray((item as QueuedEntry).values),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveQueue(queue: QueuedEntry[]): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(queue));
+  } catch {
+    /* พื้นที่เต็ม — เก็บร่างเดิมไว้ */
+  }
+}
+
+export function enqueue(entry: Omit<QueuedEntry, 'id' | 'queuedAt'>): QueuedEntry[] {
+  const next: QueuedEntry = {
+    ...entry,
+    id: `${entry.period}|${entry.unit}`,
+    queuedAt: new Date().toISOString(),
+  };
+  const queue = mergeQueue(loadQueue(), next);
+  saveQueue(queue);
+  return queue;
+}
+
+export function dropQueued(id: string): QueuedEntry[] {
+  const queue = loadQueue().filter((item) => item.id !== id);
+  saveQueue(queue);
+  return queue;
+}
+
+/** ส่งคิวทั้งหมดตามลำดับ — หยุดเมื่อเจอข้อผิดพลาดที่ไม่ใช่เครือข่าย */
+export async function flushQueue(): Promise<{ sent: number; remaining: number; error?: string }> {
+  let queue = loadQueue();
+  let sent = 0;
+  for (const item of [...queue]) {
+    try {
+      await apiFetch('/api/entries', {
+        method: 'PUT',
+        body: JSON.stringify({
+          period: item.period,
+          unit: item.unit,
+          reason: item.reason || undefined,
+          confirmWarnings: item.confirmWarnings,
+          values: item.values,
+        }),
+      });
+      queue = dropQueued(item.id);
+      sent += 1;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'ส่งไม่สำเร็จ';
+      return { sent, remaining: queue.length, error: message };
+    }
+  }
+  return { sent, remaining: 0 };
+}

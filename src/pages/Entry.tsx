@@ -7,6 +7,7 @@ import {
   isPeriodEditable,
 } from '../lib/entryForm';
 import type { EntryDraft, EntryFlag } from '../lib/entryForm';
+import { enqueue, flushQueue, loadQueue } from '../lib/entryQueue';
 import {
   DATA,
   METRIC_MAP,
@@ -18,6 +19,7 @@ import type { Metric, RoleId } from '../lib/model';
 
 interface Props {
   role: RoleId;
+  allowedUnits?: string[];
 }
 
 interface PeriodInfo {
@@ -53,8 +55,6 @@ type Tab = 'form' | 'status' | 'history';
 
 /** งวดล่าสุดที่มีข้อมูลจริง — ใช้เป็นค่าเริ่มต้นแทนเดือนปัจจุบันที่อาจยังว่าง */
 const LAST_COVERED = MONTHLY_2026[MONTHLY_2026.length - 1];
-const UNIT_IDS: string[] = DATA.units.filter((u) => u.id !== 'HOSP').map((u) => u.id);
-const DEFAULT_UNIT = UNIT_IDS.includes('W5') ? 'W5' : UNIT_IDS[0] ?? 'W5';
 
 function currentPeriod(): string {
   const bkk = new Date(Date.now() + 7 * 60 * 60 * 1000);
@@ -74,7 +74,17 @@ function draftKey(period: string, unit: string): string {
   return `nursing.entry.draft.${period}.${unit}`;
 }
 
-export default function Entry({ role }: Props) {
+export default function Entry({ role, allowedUnits }: Props) {
+  const units = useMemo(
+    () =>
+      DATA.units.filter(
+        (u) => u.id !== 'HOSP' && (role === 'data' || !allowedUnits || allowedUnits.includes(u.id)),
+      ),
+    [role, allowedUnits],
+  );
+  const unitIds = useMemo(() => units.map((u) => u.id), [units]);
+  const defaultUnit = unitIds.includes('W5') ? 'W5' : unitIds[0] ?? 'W5';
+
   const [tab, setTab] = useState<Tab>('form');
   const [periods, setPeriods] = useState<PeriodInfo[]>(
     MONTHLY_2026.map((period) => ({ period, locked: 0 })),
@@ -87,7 +97,7 @@ export default function Entry({ role }: Props) {
   });
   const [unit, setUnit] = useState(() => {
     const q = new URLSearchParams(window.location.search).get('unit');
-    return q && UNIT_IDS.includes(q) ? q : DEFAULT_UNIT;
+    return q && unitIds.includes(q) ? q : defaultUnit;
   });
   const [values, setValues] = useState<EntryValue[]>([]);
   const [draft, setDraft] = useState<EntryDraft>({});
@@ -103,8 +113,8 @@ export default function Entry({ role }: Props) {
   const [statusRows, setStatusRows] = useState<
     { unit: string; label: string; filled: number; total: number; missing: string[] }[]
   >([]);
+  const [queued, setQueued] = useState(() => loadQueue().length);
 
-  const units = useMemo(() => DATA.units.filter((u) => u.id !== 'HOSP'), []);
   const metrics = useMemo(() => metricsForUnit(unit, role), [unit, role]);
   const categories = useMemo(() => {
     const groups = new Map<string, Metric[]>();
@@ -117,7 +127,7 @@ export default function Entry({ role }: Props) {
   }, [metrics]);
 
   const periodInfo = periods.find((p) => p.period === period);
-  const entryPeriods = periods.filter((p) => p.period >= '2026-01');
+  const entryPeriods = periods.filter((p) => p.period >= `${DATA.meta.coverageStart.slice(0, 4)}-01`);
   const windowOk = isPeriodEditable(role, period);
   const locked = Boolean(periodInfo?.locked);
   const readOnly = !online || !windowOk || (locked && role !== 'data');
@@ -196,6 +206,28 @@ export default function Entry({ role }: Props) {
     if (!online || readOnly) return;
     localStorage.setItem(draftKey(period, unit), JSON.stringify(draft));
   }, [draft, period, unit, online, readOnly]);
+
+  // ส่งรายการที่ค้างจากตอนออฟไลน์เมื่อกลับมาออนไลน์
+  useEffect(() => {
+    let cancelled = false;
+    const attempt = async () => {
+      if (!navigator.onLine || !loadQueue().length) return;
+      const result = await flushQueue();
+      if (cancelled) return;
+      setQueued(loadQueue().length);
+      if (result.sent) {
+        setMessage(`ส่งข้อมูลที่ค้างไว้แล้ว ${result.sent} รายการ`);
+      } else if (result.error) {
+        setError(`ยังส่งข้อมูลค้างไม่ได้: ${result.error}`);
+      }
+    };
+    void attempt();
+    window.addEventListener('online', attempt);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', attempt);
+    };
+  }, []);
 
   // เตือนก่อนออกจากหน้าเมื่อยังมีร่างที่ไม่ได้บันทึก
   useEffect(() => {
@@ -292,6 +324,16 @@ export default function Entry({ role }: Props) {
       } else if (err instanceof ApiError && err.status === 400) {
         const body = err.body as { errors?: { metric: string; message: string }[] };
         setError(body.errors?.map((e) => `${METRIC_MAP.get(e.metric)?.name ?? e.metric}: ${e.message}`).join(' · ') || err.message);
+      } else if (err instanceof TypeError || !navigator.onLine) {
+        const queue = enqueue({
+          period,
+          unit,
+          reason: reason.trim() || undefined,
+          confirmWarnings,
+          values: payload,
+        });
+        setQueued(queue.length);
+        setMessage('ออฟไลน์ — เก็บข้อมูลไว้ในเครื่องและจะส่งอัตโนมัติเมื่อเชื่อมต่อได้');
       } else {
         setError(err instanceof Error ? err.message : 'บันทึกไม่สำเร็จ');
       }
@@ -456,6 +498,25 @@ export default function Entry({ role }: Props) {
             ดูผลได้ที่ <a href={`?page=dashboard&unit=${unit}`}>แดชบอร์ด</a> หรือ{' '}
             <a href={`?page=records&unit=${unit}&view=list`}>ตารางข้อมูล</a>
           </span>
+        </div>
+      ) : null}
+
+      {queued ? (
+        <div className="notice warn">
+          <strong>มี {queued} รายการรอส่งจากตอนออฟไลน์</strong>
+          <span>ข้อมูลถูกเก็บในเบราว์เซอร์นี้ ระบบจะส่งให้เมื่อเชื่อมต่อได้ </span>
+          <button
+            type="button"
+            className="link"
+            onClick={async () => {
+              const result = await flushQueue();
+              setQueued(loadQueue().length);
+              if (result.sent) setMessage(`ส่งข้อมูลที่ค้างไว้แล้ว ${result.sent} รายการ`);
+              else if (result.error) setError(`ยังส่งไม่ได้: ${result.error}`);
+            }}
+          >
+            ลองส่งอีกครั้ง
+          </button>
         </div>
       ) : null}
 
