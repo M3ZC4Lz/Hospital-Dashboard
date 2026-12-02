@@ -78,6 +78,10 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions (expires_at);
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version INTEGER PRIMARY KEY,
+  applied_at TEXT NOT NULL
+);
 `;
 
 function hasColumn(db, table, column) {
@@ -91,14 +95,49 @@ function addColumnIfMissing(db, table, column, ddl) {
   if (!hasColumn(db, table, column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
 }
 
-function migrate(db) {
-  addColumnIfMissing(db, 'cells', 'origin', "TEXT NOT NULL DEFAULT 'seed'");
-  addColumnIfMissing(db, 'cells', 'flag', "TEXT NOT NULL DEFAULT 'ok'");
-  addColumnIfMissing(db, 'cells', 'note', 'TEXT');
-  addColumnIfMissing(db, 'cells', 'updated_by', 'TEXT');
-  addColumnIfMissing(db, 'cells', 'updated_at', 'TEXT');
-  addColumnIfMissing(db, 'cells', 'version', 'INTEGER NOT NULL DEFAULT 1');
-  db.exec("UPDATE cells SET flag = status WHERE flag = 'ok' AND status IN ('zero','no_data','na','awaiting')");
+/** รายการ migration เรียงตาม version — ห้ามแก้ของเก่า ให้เพิ่ม version ใหม่ */
+export const MIGRATIONS = [
+  {
+    version: 1,
+    name: 'cells: origin, flag, note, updated_by, updated_at, version',
+    up(db) {
+      addColumnIfMissing(db, 'cells', 'origin', "TEXT NOT NULL DEFAULT 'seed'");
+      addColumnIfMissing(db, 'cells', 'flag', "TEXT NOT NULL DEFAULT 'ok'");
+      addColumnIfMissing(db, 'cells', 'note', 'TEXT');
+      addColumnIfMissing(db, 'cells', 'updated_by', 'TEXT');
+      addColumnIfMissing(db, 'cells', 'updated_at', 'TEXT');
+      addColumnIfMissing(db, 'cells', 'version', 'INTEGER NOT NULL DEFAULT 1');
+    },
+  },
+  {
+    version: 2,
+    name: 'cells: sync flag with legacy status',
+    up(db) {
+      db.exec("UPDATE cells SET flag = status WHERE flag = 'ok' AND status IN ('zero','no_data','na','awaiting')");
+    },
+  },
+];
+
+/** ใช้ schema_migrations บันทึกว่า migration ใดรันแล้ว เพื่อรันซ้ำได้อย่างปลอดภัย */
+export function migrate(db) {
+  const applied = new Set(
+    db.prepare('SELECT version FROM schema_migrations').all().map((row) => row.version),
+  );
+  for (const migration of MIGRATIONS) {
+    if (applied.has(migration.version)) continue;
+    db.exec('BEGIN');
+    try {
+      migration.up(db);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(
+        migration.version,
+        new Date().toISOString(),
+      );
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
 }
 
 /** แถวช่วยที่ต้องมีแม้ไม่ seed ใหม่ (ฐานข้อมูลเดิม/ข้อมูลเว็บล้วน) */
