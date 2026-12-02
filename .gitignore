@@ -30,6 +30,10 @@ server/data/backup*.sqlite
 *.sqlite.bak
 *.db.bak
 
+# Python
+__pycache__/
+*.py[cod]
+
 # Playwright
 /test-results/
 /playwright-report/

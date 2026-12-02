@@ -10,9 +10,15 @@ import calendar
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 
 import openpyxl
+
+# คอนโซล Windows (เช่น runner CI) อาจเป็น cp1252 ทำให้ print ข้อความไทยแล้ว crash
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8")
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "สถิติรายงานประจำเดือนฝ่ายการปี2569.xlsx"
