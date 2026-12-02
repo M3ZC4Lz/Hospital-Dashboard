@@ -73,7 +73,7 @@ python scripts\entry_payload.py --period 2026-10 --unit W5 --apply http://localh
 ## ตรวจสอบ
 
 ```powershell
-node --test server/
+node --test "server/*.test.mjs"
 node node_modules\vitest\vitest.mjs run
 node node_modules\typescript\bin\tsc --noEmit
 node node_modules\eslint\bin\eslint.js .

@@ -13,7 +13,7 @@
     "data:sample": "python scripts/make_sample_data.py",
     "lint": "eslint .",
     "server": "node server/index.mjs",
-    "test:server": "node --test server/",
+    "test:server": "node --test \"server/*.test.mjs\"",
     "test": "vitest run",
     "test:data": "python scripts/test_extract.py",
     "test:data:sample": "python scripts/test_sample_data.py"
