@@ -32,7 +32,7 @@ node node_modules\vite\bin\vite.js --port 5184
 |---|---|---|
 | nurse | หน่วยที่ผูกใน `unit_members` | ปัจจุบัน + 1 งวดก่อน |
 | data | ทุกหน่วย | ทุกงวดที่ไม่ใช่อนาคต |
-| exec | อ่าน | — |
+| exec | อ่าน (รวมหมวดคุณภาพ) | — |
 
 เข้าสู่ระบบด้วยบัญชีนำร่องที่หน้าแรก. สิทธิ์มาจากเซสชันฝั่งเซิร์ฟเวอร์ (คุกกี้ `HttpOnly`)
 สลับเองในเบราว์เซอร์ไม่ได้. รหัสผ่านจริงตั้งด้วย env `NURSING_PASSWORDS` (JSON).
@@ -53,11 +53,16 @@ node node_modules\vite\bin\vite.js --port 5184
 ```bash
 pnpm run backup                 # -> backups/nursing-YYYYMMDD-HHmm.sqlite
 BACKUP_KEEP_DAYS=30 pnpm run backup
+BACKUP_KEY='...' BACKUP_MIRROR_DIR=/mnt/offsite pnpm run backup   # เข้ารหัส + สำเนาที่สอง
 ```
 
 สคริปต์ใช้ `VACUUM INTO` (สำรองได้ขณะเซิร์ฟเวอร์ทำงาน) แล้วเปิดไฟล์สำรองตรวจว่า
 จำนวนแถวใน `cells` ตรงกับต้นทาง — ถ้าไม่ตรงจะโยน error และไม่ถือว่าสำเร็จ
 เก็บไฟล์ย้อนหลัง 14 วันโดยค่าเริ่มต้น (`BACKUP_KEEP_DAYS`), โฟลเดอร์ `backups/` ถูก ignore ไม่ขึ้น Git
+
+- `BACKUP_KEY` เข้ารหัส AES-256-GCM (hex 64 ตัว หรือ passphrase) ไฟล์ลงท้าย `.sqlite.enc`
+- `BACKUP_MIRROR_DIR` คัดลอกไฟล์สำรอง (ที่เข้ารหัสแล้วถ้าเปิดใช้) ไปอีกที่
+- `BACKUP_WEBHOOK_URL` POST JSON `{ok, file, rows, error}` เพื่อแจ้งเตือน
 
 ตัวแปรที่ใช้: `DB_PATH` (ต้นทาง), `BACKUP_DIR` (ปลายทาง), `BACKUP_KEEP_DAYS`
 
@@ -143,6 +148,15 @@ node node_modules\vite\bin\vite.js build --outDir "$env:TEMP\hd-build" --emptyOu
 - งานที่มอบหมายเก็บใน `conflict_tasks`, ส่งไปกับ `/api/dataset` และ `/api/conflicts`
 - การแจ้งเตือนเป็นแบบบนหน้าจอ: ป้ายตัวเลขที่เมนู “คุณภาพข้อมูล”, บรรทัด “ติดตาม: …” และแจ้งเตือนเมื่อเลยกำหนด
 - ยังไม่มีการส่งอีเมล/LINE — ต้องต่อระบบแจ้งเตือนของโรงพยาบาลก่อน
+
+## บัญชีและความปลอดภัย
+
+- บัญชีเก็บในตาราง `users` (รหัสผ่าน scrypt) สร้าง/แก้ผ่าน `GET/POST/PATCH /api/users` หรือหน้า “ผู้ใช้” (สิทธิ์ data)
+- ผิดรหัสติดกัน 10 ครั้ง ล็อกบัญชี 15 นาที; ทุกครั้งถูกบันทึกใน `audit_log` (`auth.login_failed`, `auth.login_locked`)
+- `POST /api/logout-all` ยกเลิกทุกเซสชันของบัญชี (ปุ่ม “ออกจากทุกเครื่อง”)
+- เปลี่ยนสิทธิ์/รหัสผ่าน/ปิดบัญชี จะยกเลิกเซสชันเดิมของผู้ใช้คนนั้น
+- จำกัดคำขอ: 30 วินาที/คำขอ, 15 วินาทีสำหรับหัวข้อ, 5 วินาที keep-alive
+- ทดสอบโหลดเบา: `pnpm run load:smoke` (ต้องมี API รันอยู่; เกณฑ์ p95 ≤ 1,000 ms และไม่มีคำขอล้มเหลว)
 
 ## โครงสร้างฐานข้อมูลและการย้ายรุ่น
 
