@@ -14,7 +14,7 @@
 |---|---|
 | Node.js | 22 ขึ้นไป (ต้องมี `node:sqlite`) — CI ใช้ Node 22 |
 | pnpm | 10 (โปรเจกต์ใช้ `pnpm-lock.yaml` ไม่มี `package-lock.json`) |
-| Python | 3.12 + `openpyxl` (เฉพาะเมื่อรันสคริปต์สกัด/ทดสอบข้อมูลจาก Excel) |
+| Python | 3.12 + `openpyxl` ตาม `requirements.txt` (เฉพาะเมื่อรันสคริปต์สกัด/ทดสอบข้อมูลจาก Excel) |
 
 ## โครงสร้างโปรเจกต์
 
@@ -114,6 +114,12 @@ CI (`.github/workflows/ci.yml`) รันทั้ง 5 ขั้นนี้บ
 ต่อจากขั้น API tests เพื่อตรวจว่าข้อมูลที่สกัดจาก Excel ตรงกับไฟล์ที่ commit ไว้
 
 ## ข้อมูลและสคริปต์เสริม
+
+ติดตั้ง dependency ฝั่ง Python ก่อน (เวอร์ชันถูกล็อกไว้ใน `requirements.txt`):
+
+```bash
+python -m pip install -r requirements.txt
+```
 
 ```bash
 pnpm run data              # สกัด Excel -> src/data/dataset.json + quality.json
