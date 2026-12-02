@@ -61,6 +61,15 @@ function currentPeriod(): string {
   return `${bkk.getUTCFullYear()}-${String(bkk.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
+function previousPeriod(): string {
+  const bkk = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  const year = bkk.getUTCFullYear();
+  const month = bkk.getUTCMonth() + 1;
+  const py = month === 1 ? year - 1 : year;
+  const pm = month === 1 ? 12 : month - 1;
+  return `${py}-${String(pm).padStart(2, '0')}`;
+}
+
 function draftKey(period: string, unit: string): string {
   return `nursing.entry.draft.${period}.${unit}`;
 }
@@ -72,8 +81,9 @@ export default function Entry({ role }: Props) {
   );
   const [period, setPeriod] = useState(() => {
     const q = new URLSearchParams(window.location.search).get('period');
-    if (q && /^\d{4}-\d{2}$/.test(q) && q <= LAST_COVERED) return q;
-    return LAST_COVERED;
+    if (q && /^\d{4}-\d{2}$/.test(q) && q <= currentPeriod()) return q;
+    // พยาบาลเริ่มที่งวดก่อนหน้า (งวดที่ต้องส่ง) ผู้ดูแลข้อมูลเริ่มที่งวดล่าสุดที่มีข้อมูล
+    return role === 'nurse' ? previousPeriod() : LAST_COVERED;
   });
   const [unit, setUnit] = useState(() => {
     const q = new URLSearchParams(window.location.search).get('unit');
@@ -130,9 +140,13 @@ export default function Entry({ role }: Props) {
         if (cancelled) return;
         setOnline(true);
         const list = [...res.periods];
-        const cur = currentPeriod();
-        const latest = list[list.length - 1]?.period ?? '';
-        if (cur > latest) list.push({ period: cur, locked: 0 });
+        // งวดที่ยังไม่มีแถวในฐานข้อมูลแต่แก้ได้: งวดก่อนหน้าและงวดปัจจุบัน
+        for (const extra of [previousPeriod(), currentPeriod()]) {
+          if (!list.some((p) => p.period === extra)) {
+            list.push({ period: extra, locked: 0 });
+          }
+        }
+        list.sort((a, b) => a.period.localeCompare(b.period));
         setPeriods(list);
         if (!list.some((p) => p.period === period)) {
           // งวดจาก URL ไม่ถูกต้อง → งวดล่าสุดที่มีข้อมูล ไม่เกินงวดที่เผยแพร่แล้ว
