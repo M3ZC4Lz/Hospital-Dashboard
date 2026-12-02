@@ -62,6 +62,15 @@ CREATE TABLE IF NOT EXISTS decisions (
   reason TEXT NOT NULL,
   decided_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS conflict_tasks (
+  key TEXT PRIMARY KEY,
+  owner TEXT NOT NULL,
+  due_at TEXT,
+  note TEXT,
+  assigned_by TEXT NOT NULL,
+  assigned_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at TEXT NOT NULL,

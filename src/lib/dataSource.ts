@@ -1,6 +1,8 @@
 import { apiFetch } from './api';
 import { hydrateRegistry } from './conflicts';
 import type { Registry } from './conflicts';
+import { hydrateTasks } from './tasks';
+import type { TaskMap } from './tasks';
 import { applyDataset } from './model';
 import type { Dataset } from './model';
 
@@ -10,6 +12,7 @@ interface RemoteDataset extends Dataset {
   updatedAt?: string;
   entriesVersion?: string;
   decisions?: Registry;
+  tasks?: TaskMap;
 }
 
 let source: DataSourceKind = 'file';
@@ -47,6 +50,7 @@ export async function loadRemoteDataset(timeoutMs = 3000): Promise<Dataset | nul
     if (!Array.isArray(data.rows) || !Array.isArray(data.metrics)) return null;
     applyDataset(data);
     if (data.decisions) hydrateRegistry(data.decisions);
+    if (data.tasks) hydrateTasks(data.tasks);
     source = 'api';
     updatedAt = data.updatedAt ?? '';
     return data;

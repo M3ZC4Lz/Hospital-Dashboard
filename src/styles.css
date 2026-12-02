@@ -212,6 +212,21 @@ h3 {
   font-weight: 500;
 }
 
+.nav-badge {
+  display: inline-block;
+  margin-left: 6px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  vertical-align: 1px;
+}
+
 .nav-hint {
   display: block;
   font-size: 12px;
@@ -1551,6 +1566,29 @@ table.data .strong,
   font-size: 12px;
   color: var(--muted);
   margin: 2px 0 3px;
+}
+
+.task-line {
+  display: block;
+  font-size: 12px;
+  margin: 3px 0;
+  color: var(--teal-deep);
+}
+
+.task-line.overdue {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.task-line.soon {
+  color: #b45309;
+}
+
+.decision-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 2px;
 }
 
 tr.decision-row > td {

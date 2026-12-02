@@ -17,6 +17,10 @@ function fail(status, error) {
  * ถ้าไม่มี ip (เช่นใน unit test) จะไม่จำกัด
  */
 const rateBuckets = new Map();
+const LOGIN_RATE_LIMIT = (() => {
+  const n = Number(process.env.LOGIN_RATE_LIMIT ?? 8);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 8;
+})();
 function hitRateLimit(ip, bucket, limit, windowMs) {
   if (!ip) return { allowed: true };
   const key = `${bucket}|${ip}`;
@@ -35,7 +39,7 @@ function hitRateLimit(ip, bucket, limit, windowMs) {
 }
 
 function login(db, body, ip) {
-  const gate = hitRateLimit(ip, 'login', 8, 10 * 60_000);
+  const gate = hitRateLimit(ip, 'login', LOGIN_RATE_LIMIT, 10 * 60_000);
   if (!gate.allowed) {
     return {
       status: 429,
@@ -101,6 +105,22 @@ function datasetFor(db, user) {
       .all()
       .map((d) => [d.key, { status: d.status, reviewer: d.reviewer, reason: d.reason, decidedAt: d.decided_at }]),
   );
+  const tasks = Object.fromEntries(
+    db
+      .prepare('SELECT key, owner, due_at, note, assigned_by, assigned_at, updated_at FROM conflict_tasks')
+      .all()
+      .map((t) => [
+        t.key,
+        {
+          owner: t.owner,
+          dueAt: t.due_at,
+          note: t.note,
+          assignedBy: t.assigned_by,
+          assignedAt: t.assigned_at,
+          updatedAt: t.updated_at,
+        },
+      ]),
+  );
   const periods2026 = [...new Set(rows.map((r) => r[0]).filter((p) => p.startsWith('2026')))].sort();
   const coverageEnd = periods2026.length ? periods2026[periods2026.length - 1] : meta.coverageEnd;
   const updatedAt =
@@ -121,6 +141,7 @@ function datasetFor(db, user) {
     updatedAt,
     entriesVersion,
     decisions,
+    tasks,
   });
 }
 
@@ -476,8 +497,12 @@ function conflictsFor(db, user) {
   const rows = db
     .prepare(
       `SELECT c.key, c.check_id, c.check_title, c.severity, c.unit, c.metric, c.period, c.cells,
-              d.status AS decision_status, d.reviewer, d.reason, d.decided_at
-       FROM conflicts c LEFT JOIN decisions d ON d.key = c.key
+              d.status AS decision_status, d.reviewer, d.reason, d.decided_at,
+              t.owner AS task_owner, t.due_at AS task_due_at, t.note AS task_note,
+              t.assigned_by AS task_assigned_by, t.assigned_at AS task_assigned_at
+       FROM conflicts c
+       LEFT JOIN decisions d ON d.key = c.key
+       LEFT JOIN conflict_tasks t ON t.key = c.key
        ORDER BY c.check_id, c.key`,
     )
     .all();
@@ -499,8 +524,48 @@ function conflictsFor(db, user) {
       decision: r.decision_status
         ? { status: r.decision_status, reviewer: r.reviewer, reason: r.reason, decidedAt: r.decided_at }
         : null,
+      task: r.task_owner
+        ? {
+            owner: r.task_owner,
+            dueAt: r.task_due_at,
+            note: r.task_note,
+            assignedBy: r.task_assigned_by,
+            assignedAt: r.task_assigned_at,
+          }
+        : null,
     })),
   });
+}
+
+function setTask(db, user, key, body) {
+  if (!canDecide(user.role)) return fail(403, 'เฉพาะผู้รับผิดชอบข้อมูลมอบหมายงานได้');
+  const exists = db.prepare('SELECT key FROM conflicts WHERE key = ?').get(key);
+  if (!exists) return fail(404, 'ไม่พบรายการความขัดแย้ง');
+  const owner = typeof body?.owner === 'string' ? body.owner.trim() : '';
+  if (!owner) return fail(400, 'ต้องระบุผู้รับผิดชอบ');
+  if (owner.length > 80) return fail(400, 'ชื่อผู้รับผิดชอบยาวเกิน 80 ตัวอักษร');
+  const dueRaw = body?.dueAt === null || body?.dueAt === undefined || body?.dueAt === '' ? null : String(body.dueAt).trim();
+  if (dueRaw !== null && !/^\d{4}-\d{2}-\d{2}$/.test(dueRaw)) return fail(400, 'กำหนดส่งต้องเป็น YYYY-MM-DD');
+  const note = typeof body?.note === 'string' ? body.note.trim() : '';
+  if (note.length > 500) return fail(400, 'บันทึกยาวเกิน 500 ตัวอักษร');
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO conflict_tasks (key, owner, due_at, note, assigned_by, assigned_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET owner = excluded.owner, due_at = excluded.due_at,
+       note = excluded.note, updated_at = excluded.updated_at`,
+  ).run(key, owner, dueRaw, note || null, user.user, now, now);
+  audit(db, user, 'conflict.assign', { key, owner, dueAt: dueRaw });
+  return ok({ key, owner, dueAt: dueRaw, note: note || null, assignedBy: user.user, assignedAt: now, updatedAt: now });
+}
+
+function clearTask(db, user, key) {
+  if (!canDecide(user.role)) return fail(403, 'เฉพาะผู้รับผิดชอบข้อมูลยกเลิกงานได้');
+  const row = db.prepare('SELECT key FROM conflict_tasks WHERE key = ?').get(key);
+  if (!row) return fail(404, 'ไม่พบงานที่มอบหมาย');
+  db.prepare('DELETE FROM conflict_tasks WHERE key = ?').run(key);
+  audit(db, user, 'conflict.unassign', { key });
+  return ok({ key, task: null });
 }
 
 function decide(db, user, key, body) {
@@ -610,6 +675,10 @@ export function handle(db, { method, path, query, headers, body, ip }) {
   const decision = path.match(/^\/api\/conflicts\/([^/]+)\/decision$/);
   if (decision && method === 'PUT') return decide(db, user, decodeURIComponent(decision[1]), body);
   if (decision && method === 'DELETE') return undecide(db, user, decodeURIComponent(decision[1]));
+
+  const task = path.match(/^\/api\/conflicts\/([^/]+)\/task$/);
+  if (task && method === 'PUT') return setTask(db, user, decodeURIComponent(task[1]), body);
+  if (task && method === 'DELETE') return clearTask(db, user, decodeURIComponent(task[1]));
 
   if (method === 'GET' && path === '/api/audit') return auditLog(db, user);
 

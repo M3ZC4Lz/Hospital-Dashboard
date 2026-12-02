@@ -11,7 +11,7 @@ const Entry = lazy(() => import('./pages/Entry'));
 const Records = lazy(() => import('./pages/Records'));
 import { DATA, IS_SAMPLE_DATA, META, ROLES, dateLabel, periodLabel } from './lib/model';
 import type { RoleId } from './lib/model';
-import { useConflictRegistry } from './lib/conflicts';
+import { unresolvedConflicts, useConflictRegistry } from './lib/conflicts';
 import { dataSourceInfo, switchToFileData, isFileMode, switchToLiveData } from './lib/dataSource';
 import { getSession, logout } from './lib/api';
 import type { SessionUser } from './lib/api';
@@ -146,7 +146,8 @@ export default function App() {
     return Number.isFinite(saved) && saved >= 1 ? saved : META.suppressionDefaultN;
   });
   const [presenting, setPresenting] = useState(false);
-  useConflictRegistry();
+  const { registry } = useConflictRegistry();
+  const openHigh = unresolvedConflicts(registry, 'high').length;
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -253,7 +254,12 @@ export default function App() {
             >
               <span className="nav-icon">{item.icon}</span>
               <span>
-                <span className="nav-label">{item.label}</span>
+                <span className="nav-label">
+                  {item.label}
+                  {item.id === 'quality' && openHigh > 0 ? (
+                    <span className="nav-badge" title={`${openHigh} รายการสำคัญยังไม่ยืนยัน`}>{openHigh}</span>
+                  ) : null}
+                </span>
                 <span className="nav-hint">{item.hint}</span>
               </span>
             </button>

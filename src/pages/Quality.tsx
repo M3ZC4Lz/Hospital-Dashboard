@@ -11,6 +11,8 @@ import type { Check, DecisionStatus, Registry } from '../lib/conflicts';
 import { META, DATA, dateLabel, nf, nowLabel, periodShort } from '../lib/model';
 import type { RoleId } from '../lib/model';
 import { completenessMatrix, latestFilled, recentPeriods } from '../lib/completeness';
+import { dueState, defaultDueDate, useConflictTasks } from '../lib/tasks';
+import type { ConflictTask, TaskMap } from '../lib/tasks';
 
 const SEVERITY_LABEL: Record<string, string> = {
   high: 'ต้องยืนยันก่อนเผยแพร่',
@@ -132,12 +134,16 @@ function CheckCard({
   decide,
   filter,
   canDecide,
+  tasks,
+  assign,
 }: {
   check: Check;
   registry: Registry;
   decide: (key: string, decision: Registry[string] | null) => Promise<void>;
   filter: Filter;
   canDecide: boolean;
+  tasks: TaskMap;
+  assign: (key: string, input: { owner: string; dueAt: string | null; note: string } | null) => Promise<void>;
 }) {
   const rows = check.items
     .map((cells, i) => ({ cells, key: check.keys[i] }))
@@ -186,6 +192,8 @@ function CheckCard({
                 decide={decide}
                 colSpan={check.columns.length}
                 canDecide={canDecide}
+                tasks={tasks}
+                assign={assign}
               />
             ))}
           </tbody>
@@ -216,6 +224,106 @@ function CheckCard({
   );
 }
 
+function TaskForm({
+  itemKey,
+  task,
+  assign,
+  colSpan,
+  onClose,
+}: {
+  itemKey: string;
+  task: ConflictTask | undefined;
+  assign: (key: string, input: { owner: string; dueAt: string | null; note: string } | null) => Promise<void>;
+  colSpan: number;
+  onClose: () => void;
+}) {
+  const [owner, setOwner] = useState(task?.owner ?? '');
+  const [dueAt, setDueAt] = useState(task?.dueAt ?? defaultDueDate());
+  const [note, setNote] = useState(task?.note ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  return (
+    <tr className="decision-row">
+      <td colSpan={colSpan}>
+        <div className="decision-form">
+          <label className="field">
+            <span>ผู้ติดตาม *</span>
+            <input
+              type="text"
+              className="text-input"
+              value={owner}
+              onChange={(e) => setOwner(e.target.value)}
+              placeholder="ชื่อผู้รับผิดชอบ / หน่วยงาน"
+            />
+          </label>
+          <label className="field">
+            <span>กำหนดส่ง</span>
+            <input
+              type="date"
+              className="text-input"
+              value={dueAt}
+              onChange={(e) => setDueAt(e.target.value)}
+            />
+          </label>
+          <label className="field grow">
+            <span>บันทึก</span>
+            <input
+              type="text"
+              className="text-input"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="เช่น ขอเอกสารจากไตเทียมภายในสัปดาห์นี้"
+            />
+          </label>
+          <div className="decision-actions">
+            <button
+              type="button"
+              className="btn primary small"
+              disabled={saving}
+              onClick={async () => {
+                if (!owner.trim()) {
+                  setError('ต้องระบุผู้ติดตาม');
+                  return;
+                }
+                setSaving(true);
+                setError(null);
+                try {
+                  await assign(itemKey, {
+                    owner: owner.trim(),
+                    dueAt: dueAt || null,
+                    note: note.trim(),
+                  });
+                  onClose();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'บันทึกไม่สำเร็จ');
+                } finally {
+                  setSaving(false);
+                }
+              }}
+            >
+              {saving ? 'กำลังบันทึก…' : 'บันทึกผู้ติดตาม'}
+            </button>
+            {task ? (
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => {
+                  assign(itemKey, null).then(onClose, () => setError('ยกเลิกไม่สำเร็จ'));
+                }}
+              >
+                ยกเลิกงาน
+              </button>
+            ) : null}
+            <button type="button" className="btn small" onClick={onClose}>ปิด</button>
+          </div>
+          {error ? <p className="form-error">{error}</p> : null}
+        </div>
+      </td>
+    </tr>
+  );
+}
+
 function RowGroup({
   cells,
   itemKey,
@@ -223,6 +331,8 @@ function RowGroup({
   decide,
   colSpan,
   canDecide,
+  tasks,
+  assign,
 }: {
   cells: string[];
   itemKey: string;
@@ -230,9 +340,14 @@ function RowGroup({
   decide: (key: string, decision: Registry[string] | null) => Promise<void>;
   colSpan: number;
   canDecide: boolean;
+  tasks: TaskMap;
+  assign: (key: string, input: { owner: string; dueAt: string | null; note: string } | null) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const [taskOpen, setTaskOpen] = useState(false);
   const decision = registry[itemKey];
+  const task = tasks[itemKey];
+  const state = dueState(task?.dueAt);
 
   return (
     <>
@@ -247,10 +362,22 @@ function RowGroup({
           {decision ? (
             <span className="decision-by">{decision.reviewer} · {dateLabel(decision.decidedAt.slice(0, 10))}</span>
           ) : null}
+          {task ? (
+            <span className={`task-line ${state}`}>
+              ติดตาม: {task.owner}
+              {task.dueAt ? ` · กำหนด ${dateLabel(task.dueAt)}` : ''}
+              {state === 'overdue' ? ' · เกินกำหนด' : state === 'soon' ? ' · ใกล้กำหนด' : ''}
+            </span>
+          ) : null}
           {canDecide ? (
-            <button type="button" className="link" onClick={() => setOpen((v) => !v)}>
-              {open ? 'ซ่อน' : decision ? 'แก้ไข' : 'ยืนยันรายการนี้'}
-            </button>
+            <span className="decision-links">
+              <button type="button" className="link" onClick={() => { setOpen((v) => !v); setTaskOpen(false); }}>
+                {open ? 'ซ่อน' : decision ? 'แก้ไข' : 'ยืนยันรายการนี้'}
+              </button>
+              <button type="button" className="link" onClick={() => { setTaskOpen((v) => !v); setOpen(false); }}>
+                {taskOpen ? 'ซ่อนผู้ติดตาม' : task ? 'แก้ไขผู้ติดตาม' : 'มอบหมายผู้ติดตาม'}
+              </button>
+            </span>
           ) : (
             <span className="decision-by">เฉพาะผู้รับผิดชอบข้อมูล</span>
           )}
@@ -263,6 +390,15 @@ function RowGroup({
           decide={decide}
           colSpan={colSpan + 1}
           onClose={() => setOpen(false)}
+        />
+      ) : null}
+      {taskOpen ? (
+        <TaskForm
+          itemKey={itemKey}
+          task={task}
+          assign={assign}
+          colSpan={colSpan + 1}
+          onClose={() => setTaskOpen(false)}
         />
       ) : null}
     </>
@@ -279,6 +415,7 @@ export default function Quality({
   role: RoleId;
 }) {
   const { registry, decide } = useConflictRegistry();
+  const { tasks, assign } = useConflictTasks();
   const [filter, setFilter] = useState<Filter>('unresolved');
   const canDecide = role === 'data';
 
@@ -297,8 +434,10 @@ export default function Quality({
       unresolvedHigh: unresolvedHigh.length,
       resolved,
       total: ALL_CONFLICTS.length,
+      overdue: unresolved.filter((c) => dueState(tasks[c.key]?.dueAt) === 'overdue').length,
+      unassigned: unresolved.filter((c) => !tasks[c.key]).length,
     };
-  }, [registry]);
+  }, [registry, tasks]);
 
   const periods = useMemo(() => recentPeriods(META.coverageEnd, 10), []);
   const matrix = useMemo(
@@ -388,6 +527,12 @@ export default function Quality({
         <div className="notice info">
           <strong>โหมดอ่านอย่างเดียว</strong>
           <span>การยืนยันรายการทำได้เฉพาะสิทธิ์ “ผู้รับผิดชอบข้อมูล” · หน้านี้แสดงผลตรวจและสถานะให้ทุกสิทธิ์อ่าน</span>
+        </div>
+      ) : null}
+      {stats.overdue ? (
+        <div className="notice warn">
+          <strong>{nf(stats.overdue)} รายการเลยกำหนดติดตาม</strong>
+          <span>เปิดรายการด้านล่างเพื่อดูผู้ติดตามและบันทึกความคืบหน้า · ยังไม่มอบหมาย {nf(stats.unassigned)} รายการ</span>
         </div>
       ) : null}
       <p className="caption">
@@ -515,12 +660,12 @@ export default function Quality({
         </label>
       </div>
       {high.map((c) => (
-        <CheckCard key={c.id} check={c} registry={registry} decide={decide} filter={filter} canDecide={canDecide} />
+        <CheckCard key={c.id} check={c} registry={registry} decide={decide} filter={filter} canDecide={canDecide} tasks={tasks} assign={assign} />
       ))}
 
       <h2 className="section-title">ผลตรวจอื่น ๆ</h2>
       {rest.map((c) => (
-        <CheckCard key={c.id} check={c} registry={registry} decide={decide} filter={filter} canDecide={canDecide} />
+        <CheckCard key={c.id} check={c} registry={registry} decide={decide} filter={filter} canDecide={canDecide} tasks={tasks} assign={assign} />
       ))}
 
       <section className="card">

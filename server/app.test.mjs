@@ -121,3 +121,80 @@ test('นำเข้าข้อมูลซ้ำไม่เพิ่มแ�
   assert.equal(again.seeded, false);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM cells').get().n, before);
 });
+
+test('มอบหมายผู้ติดตามได้ และส่งไปกับ dataset/conflicts', () => {
+  const db = setup();
+  const key = db.prepare("SELECT key FROM conflicts WHERE severity = 'high' LIMIT 1").get().key;
+  const res = handle(db, {
+    method: 'PUT',
+    path: `/api/conflicts/${encodeURIComponent(key)}/task`,
+    query: new URLSearchParams(),
+    headers: as(db, 'pilot-data'),
+    body: { owner: 'pilot-data', dueAt: '2026-12-09', note: 'ติดตามหน่วยไตเทียม' },
+  });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.owner, 'pilot-data');
+
+  const dataset = get(db, 'pilot-data', '/api/dataset').body;
+  assert.equal(dataset.tasks[key].dueAt, '2026-12-09');
+
+  const conflicts = get(db, 'pilot-data', '/api/conflicts').body.conflicts;
+  const item = conflicts.find((c) => c.key === key);
+  assert.equal(item.task.owner, 'pilot-data');
+  assert.equal(item.task.note, 'ติดตามหน่วยไตเทียม');
+
+  const log = get(db, 'pilot-data', '/api/audit').body.events;
+  assert.ok(log.some((e) => e.action === 'conflict.assign'));
+});
+
+test('ผู้บริหารมอบหมายไม่ได้ และต้องมีชื่อผู้รับผิดชอบ', () => {
+  const db = setup();
+  const key = db.prepare('SELECT key FROM conflicts LIMIT 1').get().key;
+  const denied = handle(db, {
+    method: 'PUT',
+    path: `/api/conflicts/${encodeURIComponent(key)}/task`,
+    query: new URLSearchParams(),
+    headers: as(db, 'pilot-exec'),
+    body: { owner: 'x' },
+  });
+  assert.equal(denied.status, 403);
+
+  const empty = handle(db, {
+    method: 'PUT',
+    path: `/api/conflicts/${encodeURIComponent(key)}/task`,
+    query: new URLSearchParams(),
+    headers: as(db, 'pilot-data'),
+    body: { owner: '   ' },
+  });
+  assert.equal(empty.status, 400);
+
+  const badDue = handle(db, {
+    method: 'PUT',
+    path: `/api/conflicts/${encodeURIComponent(key)}/task`,
+    query: new URLSearchParams(),
+    headers: as(db, 'pilot-data'),
+    body: { owner: 'pilot-data', dueAt: '09/12/2026' },
+  });
+  assert.equal(badDue.status, 400);
+});
+
+test('ยกเลิกงานที่มอบหมายแล้วหายจาก dataset', () => {
+  const db = setup();
+  const key = db.prepare('SELECT key FROM conflicts LIMIT 1').get().key;
+  handle(db, {
+    method: 'PUT',
+    path: `/api/conflicts/${encodeURIComponent(key)}/task`,
+    query: new URLSearchParams(),
+    headers: as(db, 'pilot-data'),
+    body: { owner: 'pilot-data' },
+  });
+  const removed = handle(db, {
+    method: 'DELETE',
+    path: `/api/conflicts/${encodeURIComponent(key)}/task`,
+    query: new URLSearchParams(),
+    headers: as(db, 'pilot-data'),
+    body: undefined,
+  });
+  assert.equal(removed.status, 200);
+  assert.equal(get(db, 'pilot-data', '/api/dataset').body.tasks[key], undefined);
+});

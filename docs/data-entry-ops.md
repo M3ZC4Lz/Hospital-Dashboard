@@ -136,6 +136,14 @@ node node_modules\eslint\bin\eslint.js .
 node node_modules\vite\bin\vite.js build --outDir "$env:TEMP\hd-build" --emptyOutDir
 ```
 
+## ติดตามรายการขัดแย้ง
+
+- เฉพาะสิทธิ์ `data` มอบหมายผู้ติดตามได้ (PUT `/api/conflicts/:key/task`)
+- ค่าเริ่มต้นกำหนดส่ง = วันนี้ + 7 วัน; แก้เป็นวันใดก็ได้ หรือเว้นว่าง
+- งานที่มอบหมายเก็บใน `conflict_tasks`, ส่งไปกับ `/api/dataset` และ `/api/conflicts`
+- การแจ้งเตือนเป็นแบบบนหน้าจอ: ป้ายตัวเลขที่เมนู “คุณภาพข้อมูล”, บรรทัด “ติดตาม: …” และแจ้งเตือนเมื่อเลยกำหนด
+- ยังไม่มีการส่งอีเมล/LINE — ต้องต่อระบบแจ้งเตือนของโรงพยาบาลก่อน
+
 ## โครงสร้างฐานข้อมูลและการย้ายรุ่น
 
 `server/db.mjs` มี `MIGRATIONS` เรียงตาม `version` และตาราง `schema_migrations` บันทึกว่ารันอะไรแล้ว
