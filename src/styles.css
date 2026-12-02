@@ -430,6 +430,60 @@ h3 {
   color: var(--muted);
 }
 
+.report-table th[scope='row'] {
+  text-align: left;
+  font-weight: 500;
+}
+
+.report-alert {
+  color: #b45309;
+  font-weight: 600;
+}
+
+.report-missing {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.report-signatures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  margin-top: 8px;
+  break-inside: avoid;
+}
+
+.report-signatures > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.report-signatures span {
+  color: var(--ink);
+}
+
+.report-signatures i {
+  display: block;
+  border-bottom: 1px solid #94a3b8;
+  height: 28px;
+}
+
+.report-signatures small {
+  color: var(--muted);
+}
+
+@media print {
+  body.is-report .footer {
+    display: none !important;
+  }
+
+  .report-toolbar {
+    display: none !important;
+  }
+}
+
 
 .main {
   padding: 24px;

@@ -5,6 +5,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Builder = lazy(() => import('./pages/Builder'));
 const Explorer = lazy(() => import('./pages/Explorer'));
 const Quality = lazy(() => import('./pages/Quality'));
+const Report = lazy(() => import('./pages/Report'));
 const Dictionary = lazy(() => import('./pages/Dictionary'));
 const Entry = lazy(() => import('./pages/Entry'));
 const Records = lazy(() => import('./pages/Records'));
@@ -17,7 +18,7 @@ import type { SessionUser } from './lib/api';
 import Login from './components/Login';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
-type PageId = 'dashboard' | 'entry' | 'records' | 'builder' | 'explorer' | 'quality' | 'dictionary';
+type PageId = 'dashboard' | 'report' | 'entry' | 'records' | 'builder' | 'explorer' | 'quality' | 'dictionary';
 
 function EntryDenied({ onBack }: { onBack: () => void }) {
   return (
@@ -49,6 +50,17 @@ const NAV: { id: PageId; label: string; hint: string; icon: ReactNode }[] = [
         <rect x="11.5" y="2.5" width="6" height="6" rx="1.5" />
         <rect x="2.5" y="11.5" width="6" height="6" rx="1.5" />
         <rect x="11.5" y="11.5" width="6" height="6" rx="1.5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'report',
+    label: 'รายงานสรุป',
+    hint: 'พิมพ์หรือบันทึก PDF',
+    icon: (
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M5 2.5h7l3 3v12H5Z" />
+        <path d="M12 2.5v3.5h3.5M7.5 9.5h5M7.5 12.5h5M7.5 15.5h3" />
       </svg>
     ),
   },
@@ -124,7 +136,7 @@ const NAV: { id: PageId; label: string; hint: string; icon: ReactNode }[] = [
 export default function App() {
   const [page, setPage] = useState<PageId>(() => {
     const p = new URLSearchParams(window.location.search).get('page');
-    return p === 'entry' || p === 'records' || p === 'builder' || p === 'explorer' || p === 'quality' || p === 'dictionary' ? p : 'dashboard';
+    return p === 'report' || p === 'entry' || p === 'records' || p === 'builder' || p === 'explorer' || p === 'quality' || p === 'dictionary' ? p : 'dashboard';
   });
   const [session, setSession] = useState<SessionUser | null>(null);
   const [authState, setAuthState] = useState<'checking' | 'ready'>(() => (isFileMode() ? 'ready' : 'checking'));
@@ -174,6 +186,11 @@ export default function App() {
     document.body.classList.toggle('presenting', presenting);
     return () => document.body.classList.remove('presenting');
   }, [presenting]);
+
+  useEffect(() => {
+    document.body.classList.toggle('is-report', page === 'report');
+    return () => document.body.classList.remove('is-report');
+  }, [page]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -310,8 +327,8 @@ export default function App() {
                 togglePresenting={() => setPresenting((v) => !v)}
               />
             ) : null}
-            {page === 'entry' ? (role === 'exec' ? <EntryDenied onBack={() => setPage('dashboard')} /> : <Entry role={role} />) : null}
-            {page === 'records' ? <Records role={role} /> : null}
+            {page === 'report' ? <Report /> : null}
+            {page === 'entry' ? (role === 'exec' ? <EntryDenied onBack={() => setPage('dashboard')} /> : <Entry role={role} />) : null}            {page === 'records' ? <Records role={role} /> : null}
             {page === 'builder' ? <Builder role={role} threshold={threshold} /> : null}
             {page === 'explorer' ? <Explorer role={role} threshold={threshold} /> : null}
             {page === 'quality' ? (
