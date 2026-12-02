@@ -1,0 +1,40 @@
+# ปกติให้ Git normalize เป็น LF ใน repo และ checkout เป็น LF ทุก OS
+* text=auto eol=lf
+
+# ไฟล์ข้อความที่ต้องคงไว้แบบ LF เสมอ
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.json text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.py text eol=lf
+*.sql text eol=lf
+
+# สคริปต์ Windows ต้องเป็น CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# ไฟล์ไบนารี: ห้ามแปลงบรรทัดใหม่ / ห้าม diff แบบข้อความ
+*.xlsx binary
+*.xls binary
+*.sqlite binary
+*.sqlite-wal binary
+*.sqlite-shm binary
+*.db binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
