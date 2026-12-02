@@ -4,8 +4,11 @@
  * ใช้: pnpm run restore -- backups/nursing-YYYYMMDD-HHmm.sqlite [--force]
  * ต้องหยุดเซิร์ฟเวอร์ก่อน เพื่อไม่ให้มีตัวเขียนไฟล์ฐานข้อมูลระหว่างกู้คืน
  */
-import { copyFileSync, existsSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { decryptBuffer, parseKey } from './backup.mjs';
 
 const args = process.argv.slice(2);
 const source = args.find((a) => !a.startsWith('--'));
@@ -41,17 +44,33 @@ function inspect(path) {
 if (!source) die('ระบุไฟล์สำรอง เช่น pnpm run restore -- backups/nursing-20261202-0900.sqlite');
 if (!existsSync(source)) die(`ไม่พบไฟล์ ${source}`);
 
-const check = inspect(source);
+let plain = source;
+let tempDir = null;
+if (source.endsWith('.enc')) {
+  const key = parseKey(process.env.BACKUP_KEY);
+  if (!key) die('ไฟล์นี้เข้ารหัสอยู่ — ต้องตั้ง BACKUP_KEY ก่อนกู้คืน');
+  tempDir = mkdtempSync(join(tmpdir(), 'nursing-restore-'));
+  plain = join(tempDir, 'restore.sqlite');
+  try {
+    writeFileSync(plain, decryptBuffer(readFileSync(source), key));
+  } catch (err) {
+    rmSync(tempDir, { recursive: true, force: true });
+    die(`ถอดรหัสไม่สำเร็จ (คีย์ผิดหรือไฟล์เสียหาย): ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+const check = inspect(plain);
 if (!check.ok) die(`ไฟล์สำรองเสียหาย (${check.reason})`);
 if (!force && existsSync(target)) {
   die(`มีฐานข้อมูลเดิมที่ ${target} อยู่แล้ว — ใส่ --force เพื่อเขียนทับ`);
 }
 
 const temp = `${target}.restore-tmp`;
-copyFileSync(source, temp);
+copyFileSync(plain, temp);
 const verify = inspect(temp);
 if (!verify.ok) {
   rmSync(temp, { force: true });
+  if (tempDir) rmSync(tempDir, { recursive: true, force: true });
   die(`ไฟล์ที่คัดลอกตรวจไม่ผ่าน (${verify.reason})`);
 }
 
@@ -60,6 +79,7 @@ renameSync(temp, target);
 
 const final = inspect(target);
 if (!final.ok) die(`ฐานข้อมูลหลังกู้คืนตรวจไม่ผ่าน (${final.reason})`);
+if (tempDir) rmSync(tempDir, { recursive: true, force: true });
 
 console.log(`กู้คืนสำเร็จ: ${source} → ${target}`);
 console.log(`  ${final.cells} แถว · ${final.periods} งวด · รุ่น ${final.version}`);

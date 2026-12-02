@@ -113,6 +113,17 @@ const server = createServer((req, res) => {
   });
 });
 
+// กันไคลเอนต์เชื่อมค้าง/ส่งหัวข้อช้า (ควรตั้งค่าเดียวกันที่ reverse proxy ด้วย)
+server.requestTimeout = Number(process.env.REQUEST_TIMEOUT_MS ?? 30_000);
+server.headersTimeout = Number(process.env.HEADERS_TIMEOUT_MS ?? 15_000);
+server.keepAliveTimeout = Number(process.env.KEEP_ALIVE_TIMEOUT_MS ?? 5_000);
+server.maxHeadersCount = 100;
+server.on('clientError', (err, socket) => {
+  if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+  else socket.destroy();
+  if (!/ECONNRESET/.test(err.message)) console.error('clientError:', err.message);
+});
+
 server.listen(PORT, () => {
   console.log(`API พร้อมที่ http://localhost:${PORT}`);
 });

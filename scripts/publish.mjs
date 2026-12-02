@@ -26,7 +26,7 @@ function fail(message) {
 }
 
 try {
-  run(PYTHON, ['scripts/extract.py'], '1/2 extract');
+  run(PYTHON, ['scripts/extract.py', ...process.argv.slice(2)], '1/2 extract');
   run(process.execPath, ['scripts/import_all.mjs'], '2/2 import');
 
   const dataset = JSON.parse(readFileSync('src/data/dataset.json', 'utf8'));
