@@ -623,11 +623,14 @@ export function Heatmap({
               }
               const pos = posOf.get(key) ?? 0;
               const ratio = v / max;
-              const dark = ratio > 0.55;
+              // พื้นหลังเข้มขึ้นเมื่อค่าสูง: ใช้ตัวอักษรขาวเฉพาะเมื่อสีเข้มพอ (คอนทราสต์ผ่าน AA)
+              const dark = ratio > 0.45;
               const n = parseInt(color.replace('#', ''), 16);
               const style = {
-                background: `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${0.08 + ratio * 0.84})`,
-                color: dark ? '#fff' : '#1e293b',
+                background: dark
+                  ? `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`
+                  : `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${0.08 + ratio * 0.8})`,
+                color: dark ? '#ffffff' : '#1e293b',
               };
               return (
                 <button

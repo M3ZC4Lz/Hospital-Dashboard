@@ -3,15 +3,15 @@ import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { login, passwordFor } from './auth';
 
-test('แดชบอร์ดโหลดได้ และไม่มี accessibility violation ระดับ critical', async ({ page }) => {
+test('แดชบอร์ดโหลดได้ และไม่มี accessibility violation ระดับ serious', async ({ page }) => {
   await login(page);
   await page.goto('/?page=dashboard');
   await expect(page.getByText('รายงานฝ่ายการพยาบาล')).toBeVisible();
   await expect(page.locator('.app-shell')).toBeVisible();
 
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
-  const critical = results.violations.filter((v) => v.impact === 'critical');
-  expect(critical.map((v) => v.id)).toEqual([]);
+  const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  expect(serious.map((v) => v.id)).toEqual([]);
 });
 
 test('ตารางข้อมูลแสดงผล และส่งออก CSV ได้', async ({ page }) => {
@@ -108,14 +108,15 @@ test('หน้าหลัก หน้ากรอกข้อมูล แล
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(36);
 });
 
-test('รายงานสรุปและตารางข้อมูลไม่มี accessibility violation ระดับ critical', async ({ page }) => {
+test('หน้าหลักไม่มี accessibility violation ระดับ serious', async ({ page }) => {
   await login(page, 'pilot-data');
 
-  for (const url of ['/?page=report', '/?page=records']) {
+  for (const url of ['/?page=report', '/?page=records', '/?page=quality', '/?page=users', '/?page=entry&period=2026-11&unit=W5']) {
     await page.goto(url);
+    await page.waitForLoadState('networkidle');
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
-    const critical = results.violations.filter((v) => v.impact === 'critical');
-    expect(critical.map((v) => v.id), url).toEqual([]);
+    const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+    expect(serious.map((v) => v.id), url).toEqual([]);
   }
 
   await page.goto('/?page=report');
