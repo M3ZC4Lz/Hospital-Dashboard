@@ -1,7 +1,7 @@
 export const ROLES = ['nurse', 'exec', 'data'];
 
 export function canViewMetric(role, metric) {
-  return role === 'data' || metric.category !== 'quality';
+  return metric.category !== 'quality' || role === 'data' || role === 'exec';
 }
 
 export function canDecide(role) {

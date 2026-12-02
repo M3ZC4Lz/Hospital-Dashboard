@@ -47,11 +47,11 @@ test('พยาบาลไม่เห็นตัวชี้วัดหม�
   assert.equal(direct.status, 403);
 });
 
-test('/api/dataset ไม่ส่งตัวชี้วัดหมวดคุณภาพให้ผู้บริหาร', () => {
+test('/api/dataset ส่งตัวชี้วัดหมวดคุณภาพให้ผู้บริหาร (อ่านอย่างเดียว)', () => {
   const db = setup();
   const res = get(db, 'pilot-exec', '/api/dataset');
   assert.equal(res.status, 200);
-  assert.ok(res.body.metrics.every((m) => m.category !== 'quality'));
+  assert.ok(res.body.metrics.some((m) => m.category === 'quality'));
   const ids = new Set(res.body.metrics.map((m) => m.id));
   assert.ok(res.body.rows.every((r) => ids.has(r[2])));
 });

@@ -1,6 +1,7 @@
 export interface SessionUser {
   user: string;
   role: 'nurse' | 'exec' | 'data';
+  units?: string[];
 }
 
 export class ApiError extends Error {
@@ -45,6 +46,10 @@ export async function login(user: string, password: string): Promise<SessionUser
 
 export async function logout(): Promise<void> {
   await apiFetch<{ ok: boolean }>('/api/logout', { method: 'POST' }).catch(() => undefined);
+}
+
+export async function logoutAll(): Promise<void> {
+  await apiFetch<{ ok: boolean }>('/api/logout-all', { method: 'POST' }).catch(() => undefined);
 }
 
 export function apiAvailable(): boolean {

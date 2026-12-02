@@ -6,6 +6,7 @@ const Builder = lazy(() => import('./pages/Builder'));
 const Explorer = lazy(() => import('./pages/Explorer'));
 const Quality = lazy(() => import('./pages/Quality'));
 const Report = lazy(() => import('./pages/Report'));
+const Users = lazy(() => import('./pages/Users'));
 const Dictionary = lazy(() => import('./pages/Dictionary'));
 const Entry = lazy(() => import('./pages/Entry'));
 const Records = lazy(() => import('./pages/Records'));
@@ -13,12 +14,12 @@ import { DATA, IS_SAMPLE_DATA, META, ROLES, dateLabel, periodLabel } from './lib
 import type { RoleId } from './lib/model';
 import { unresolvedConflicts, useConflictRegistry } from './lib/conflicts';
 import { dataSourceInfo, switchToFileData, isFileMode, switchToLiveData } from './lib/dataSource';
-import { getSession, logout } from './lib/api';
+import { getSession, logout, logoutAll } from './lib/api';
 import type { SessionUser } from './lib/api';
 import Login from './components/Login';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
-type PageId = 'dashboard' | 'report' | 'entry' | 'records' | 'builder' | 'explorer' | 'quality' | 'dictionary';
+type PageId = 'dashboard' | 'report' | 'entry' | 'records' | 'builder' | 'explorer' | 'quality' | 'users' | 'dictionary';
 
 function EntryDenied({ onBack }: { onBack: () => void }) {
   return (
@@ -121,6 +122,19 @@ const NAV: { id: PageId; label: string; hint: string; icon: ReactNode }[] = [
     ),
   },
   {
+    id: 'users',
+    label: 'ผู้ใช้',
+    hint: 'สิทธิ์และหน่วยงาน',
+    icon: (
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <circle cx="7.5" cy="6.5" r="2.5" />
+        <path d="M3 16c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4" />
+        <circle cx="14" cy="7" r="2" />
+        <path d="M12.5 12.2c2.3-.3 4.5 1.1 4.5 3.8" />
+      </svg>
+    ),
+  },
+  {
     id: 'dictionary',
     label: 'พจนานุกรม',
     hint: 'ตัวชี้วัดและหน่วยงาน',
@@ -136,7 +150,7 @@ const NAV: { id: PageId; label: string; hint: string; icon: ReactNode }[] = [
 export default function App() {
   const [page, setPage] = useState<PageId>(() => {
     const p = new URLSearchParams(window.location.search).get('page');
-    return p === 'report' || p === 'entry' || p === 'records' || p === 'builder' || p === 'explorer' || p === 'quality' || p === 'dictionary' ? p : 'dashboard';
+    return p === 'report' || p === 'entry' || p === 'records' || p === 'builder' || p === 'explorer' || p === 'quality' || p === 'users' || p === 'dictionary' ? p : 'dashboard';
   });
   const [session, setSession] = useState<SessionUser | null>(null);
   const [authState, setAuthState] = useState<'checking' | 'ready'>(() => (isFileMode() ? 'ready' : 'checking'));
@@ -244,7 +258,10 @@ export default function App() {
         </div>
 
         <nav className="nav" aria-label="เมนูหลัก">
-          {NAV.filter((item) => item.id !== 'entry' || role !== 'exec').map((item) => (
+          {NAV.filter(
+            (item) =>
+              (item.id !== 'entry' || role !== 'exec') && (item.id !== 'users' || role === 'data'),
+          ).map((item) => (
             <button
               key={item.id}
               type="button"
@@ -313,6 +330,17 @@ export default function App() {
                 <button type="button" className="btn small" onClick={signOut}>
                   ออกจากระบบ
                 </button>
+                <button
+                  type="button"
+                  className="btn small"
+                  title="ยกเลิกเซสชันทั้งหมดของบัญชีนี้บนทุกอุปกรณ์"
+                  onClick={async () => {
+                    await logoutAll();
+                    setSession(null);
+                  }}
+                >
+                  ออกจากทุกเครื่อง
+                </button>
               </>
             ) : (
               <span className="pill soft" title="โหมดอ่านไฟล์สำรองในเครื่อง แก้ไขไม่ได้">
@@ -334,13 +362,25 @@ export default function App() {
               />
             ) : null}
             {page === 'report' ? <Report /> : null}
-            {page === 'entry' ? (role === 'exec' ? <EntryDenied onBack={() => setPage('dashboard')} /> : <Entry role={role} />) : null}            {page === 'records' ? <Records role={role} /> : null}
+            {page === 'entry' ? (role === 'exec' ? <EntryDenied onBack={() => setPage('dashboard')} /> : <Entry role={role} allowedUnits={session?.units} />) : null}            {page === 'records' ? <Records role={role} /> : null}
             {page === 'builder' ? <Builder role={role} threshold={threshold} /> : null}
             {page === 'explorer' ? <Explorer role={role} threshold={threshold} /> : null}
             {page === 'quality' ? (
               <Quality threshold={threshold} setThreshold={setThreshold} role={role} />
             ) : null}
             {page === 'dictionary' ? <Dictionary role={role} /> : null}
+            {page === 'users' ? (
+              role === 'data' ? (
+                <Users />
+              ) : (
+                <div className="page">
+                  <div className="notice warn">
+                    <strong>ไม่มีสิทธิ์จัดการผู้ใช้</strong>
+                    <span>หน้านี้เปิดได้เฉพาะสิทธิ์ “ผู้รับผิดชอบข้อมูล”</span>
+                  </div>
+                </div>
+              )
+            ) : null}
           </Suspense>
           </ErrorBoundary>
 

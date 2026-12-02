@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
-/** บัญชีนำร่องสำหรับพัฒนา — แทนที่ด้วย SSO เมื่อฝ่ายเทคโนโลยีสารสนเทศยืนยัน */
+/** บัญชีนำร่องเริ่มต้น — หลังเปิดระบบแล้วจัดการผ่านหน้า “ผู้ใช้” ได้ */
 export const PILOT_USERS = {
   'pilot-nurse': { user: 'pilot-nurse', role: 'nurse' },
   'pilot-exec': { user: 'pilot-exec', role: 'exec' },
@@ -19,6 +19,8 @@ const DEV_PASSWORDS = {
 
 export const SESSION_COOKIE = 'nursing_session';
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+export const MAX_FAILED_LOGINS = 10;
+export const LOCKOUT_MS = 15 * 60 * 1000;
 
 function configuredPasswords() {
   const raw = process.env.NURSING_PASSWORDS;
@@ -43,23 +45,83 @@ export function isUsingDevPassword(user) {
   return passwordFor(user) === DEV_PASSWORDS[user];
 }
 
-function digest(value, salt) {
-  return scryptSync(value, `nursing:${salt}`, 32);
+export function hashPassword(password, salt = randomBytes(16).toString('hex')) {
+  const hash = scryptSync(password, `nursing:${salt}`, 32).toString('hex');
+  return `scrypt$${salt}$${hash}`;
 }
 
-export function verifyPassword(user, password) {
-  const expected = passwordFor(user);
-  if (!expected || typeof password !== 'string' || password.length === 0) return false;
-  const a = digest(password, user);
-  const b = digest(expected, user);
-  return timingSafeEqual(a, b);
+export function checkPassword(password, stored) {
+  if (typeof stored !== 'string') return false;
+  const [scheme, salt, hash] = stored.split('$');
+  if (scheme !== 'scrypt' || !salt || !hash) return false;
+  const expected = Buffer.from(hash, 'hex');
+  const actual = scryptSync(password, `nursing:${salt}`, 32);
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
+// แฮชของรหัสผ่านเริ่มต้นคำนวณครั้งเดียวต่อโปรเซส (ทดสอบเปิด DB หลายรอบ)
+const HASH_CACHE = new Map();
+function hashFor(user, password) {
+  const key = `${user}|${password}`;
+  const cached = HASH_CACHE.get(key);
+  if (cached) return cached;
+  const hash = hashPassword(password);
+  HASH_CACHE.set(key, hash);
+  return hash;
+}
+
+/** สร้างบัญชีนำร่องที่ยังไม่มี และซิงก์รหัสผ่านเมื่อมี env กำหนด */
+export function ensureUsers(db, now = new Date()) {
+  const at = now.toISOString();
+  const custom = configuredPasswords();
+  const select = db.prepare('SELECT user, password_hash FROM users WHERE user = ?');
+  const insert = db.prepare(
+    `INSERT INTO users (user, role, password_hash, active, created_at, updated_at, failed_count, locked_until)
+     VALUES (?, ?, ?, 1, ?, ?, 0, NULL)`,
+  );
+  const update = db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE user = ?');
+  for (const [name, account] of Object.entries(PILOT_USERS)) {
+    const password = typeof custom[name] === 'string' ? custom[name] : DEV_PASSWORDS[name];
+    if (!password) continue;
+    const existing = select.get(name);
+    if (!existing) {
+      insert.run(name, account.role, hashFor(name, password), at, at);
+    } else if (typeof custom[name] === 'string' && !checkPassword(custom[name], existing.password_hash)) {
+      update.run(hashFor(name, password), at, name);
+    }
+  }
+}
+
+/** ตรวจรหัสผ่านจากฐานข้อมูล พร้อมนับความล้มเหลวและล็อกบัญชีชั่วคราว */
+export function verifyUser(db, name, password, now = new Date()) {
+  const row = db
+    .prepare('SELECT user, role, active, password_hash, failed_count, locked_until FROM users WHERE user = ?')
+    .get(name);
+  if (!row || !row.active) return { status: 'invalid' };
+
+  const nowIso = now.toISOString();
+  if (row.locked_until && row.locked_until > nowIso) {
+    return { status: 'locked', until: row.locked_until };
+  }
+  if (!checkPassword(password, row.password_hash)) {
+    const failed = row.failed_count + 1;
+    const lockedUntil = failed >= MAX_FAILED_LOGINS ? new Date(now.getTime() + LOCKOUT_MS).toISOString() : null;
+    db.prepare('UPDATE users SET failed_count = ?, locked_until = ? WHERE user = ?').run(
+      lockedUntil ? 0 : failed,
+      lockedUntil,
+      name,
+    );
+    return { status: failed >= MAX_FAILED_LOGINS ? 'locked' : 'invalid', until: lockedUntil ?? undefined };
+  }
+
+  db.prepare('UPDATE users SET failed_count = 0, locked_until = NULL WHERE user = ?').run(name);
+  return { status: 'ok', user: { user: row.user, role: row.role } };
 }
 
 export function hashToken(token) {
   return createHash('sha256').update(token).digest('hex');
 }
 
-/** สร้างเซสชันใหม่ คืนค่าโทเคนดิบ (เก็บเฉพาะแฮชในฐานข้อมูล) */
 export function createSession(db, user, now = new Date()) {
   db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now.toISOString());
   const token = randomBytes(32).toString('base64url');
@@ -73,6 +135,10 @@ export function createSession(db, user, now = new Date()) {
 export function deleteSession(db, token) {
   if (!token) return;
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
+}
+
+export function deleteSessionsFor(db, user) {
+  db.prepare('DELETE FROM sessions WHERE user = ?').run(user);
 }
 
 export function parseCookies(header) {
@@ -98,9 +164,16 @@ export function authenticate(headers, db, now = new Date()) {
   const token = parseCookies(headers.cookie)[SESSION_COOKIE];
   if (!token) return null;
   const row = db
-    .prepare('SELECT user, role, expires_at FROM sessions WHERE token_hash = ?')
+    .prepare(
+      `SELECT s.expires_at, u.user, u.role, u.active
+       FROM sessions s LEFT JOIN users u ON u.user = s.user
+       WHERE s.token_hash = ?`,
+    )
     .get(hashToken(token));
-  if (!row) return null;
+  if (!row || !row.user || !row.active) {
+    deleteSession(db, token);
+    return null;
+  }
   if (row.expires_at <= now.toISOString()) {
     deleteSession(db, token);
     return null;

@@ -1,5 +1,8 @@
-import { canDecide, canViewMetric } from './policy.mjs';
-import { authenticate, clearCookie, createSession, deleteSession, parseCookies, PILOT_USERS, sessionCookie, verifyPassword, SESSION_COOKIE } from './auth.mjs';
+import { ROLES, canDecide, canViewMetric } from './policy.mjs';
+import {
+  authenticate, clearCookie, createSession, deleteSession, deleteSessionsFor, hashPassword,
+  parseCookies, sessionCookie, verifyUser, SESSION_COOKIE,
+} from './auth.mjs';
 import { canEditPeriod, flagToStatus, validateEntry } from './entry-rules.mjs';
 
 const DECISION_STATUS = ['primary', 'reference', 'excluded'];
@@ -49,15 +52,25 @@ function login(db, body, ip) {
   }
   const name = typeof body?.user === 'string' ? body.user.trim() : '';
   const password = typeof body?.password === 'string' ? body.password : '';
-  const account = PILOT_USERS[name];
-  if (!account || !verifyPassword(name, password)) {
+  const result = verifyUser(db, name, password);
+  if (result.status === 'locked') {
+    audit(db, { user: name, role: '-' }, 'auth.login_locked', { ip: ip ?? null });
+    const retry = result.until ? Math.max(1, Math.ceil((new Date(result.until).getTime() - Date.now()) / 1000)) : 900;
+    return {
+      status: 429,
+      body: { error: 'บัญชีถูกล็อกชั่วคราวจากการใส่รหัสผิดหลายครั้ง กรุณารอสักครู่' },
+      headers: { 'retry-after': String(retry) },
+    };
+  }
+  if (result.status !== 'ok' || !result.user) {
+    audit(db, { user: name || '(ว่าง)', role: '-' }, 'auth.login_failed', { ip: ip ?? null });
     return fail(401, 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
   }
-  const token = createSession(db, account);
-  audit(db, account, 'auth.login', {});
+  const token = createSession(db, result.user);
+  audit(db, result.user, 'auth.login', {});
   return {
     status: 200,
-    body: { user: { user: account.user, role: account.role } },
+    body: { user: { user: result.user.user, role: result.user.role } },
     headers: { 'set-cookie': sessionCookie(token) },
   };
 }
@@ -67,6 +80,109 @@ function logout(db, headers) {
   if (user) audit(db, user, 'auth.logout', {});
   deleteSession(db, parseCookies(headers.cookie)[SESSION_COOKIE]);
   return { status: 200, body: { ok: true }, headers: { 'set-cookie': clearCookie() } };
+}
+
+function unitsFor(db, user) {
+  return db.prepare('SELECT unit FROM unit_members WHERE user = ? ORDER BY unit').all(user).map((r) => r.unit);
+}
+
+function userPayload(db, row) {
+  return {
+    user: row.user,
+    role: row.role,
+    active: Boolean(row.active),
+    units: unitsFor(db, row.user),
+    lockedUntil: row.locked_until ?? null,
+    updatedAt: row.updated_at,
+  };
+}
+
+function listUsers(db, user) {
+  if (user.role !== 'data') return fail(403, 'เฉพาะผู้รับผิดชอบข้อมูลจัดการบัญชีได้');
+  const rows = db.prepare('SELECT user, role, active, locked_until, updated_at FROM users ORDER BY user').all();
+  return ok({ users: rows.map((row) => userPayload(db, row)) });
+}
+
+function validUnits(db, units) {
+  if (!Array.isArray(units)) return null;
+  const known = new Set(db.prepare('SELECT id FROM units').all().map((r) => r.id));
+  const clean = [...new Set(units.filter((u) => typeof u === 'string'))];
+  if (clean.length > 50) return null;
+  return clean.every((u) => known.has(u)) ? clean : null;
+}
+
+function replaceUnits(db, name, units) {
+  db.prepare('DELETE FROM unit_members WHERE user = ?').run(name);
+  const put = db.prepare('INSERT OR IGNORE INTO unit_members (user, unit) VALUES (?, ?)');
+  for (const unit of units) put.run(name, unit);
+}
+
+function createUser(db, user, body) {
+  if (user.role !== 'data') return fail(403, 'เฉพาะผู้รับผิดชอบข้อมูลสร้างบัญชีได้');
+  const name = typeof body?.user === 'string' ? body.user.trim().toLowerCase() : '';
+  const role = typeof body?.role === 'string' ? body.role : '';
+  const password = typeof body?.password === 'string' ? body.password : '';
+  if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(name)) {
+    return fail(400, 'ชื่อผู้ใช้ต้องเป็น a-z, 0-9, จุด, ขีดกลาง 3–40 ตัวอักษร');
+  }
+  if (!ROLES.includes(role)) return fail(400, 'สิทธิ์ต้องเป็น nurse, exec หรือ data');
+  if (password.length < 10) return fail(400, 'รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร');
+  if (db.prepare('SELECT 1 FROM users WHERE user = ?').get(name)) return fail(409, 'มีชื่อผู้ใช้นี้แล้ว');
+  const units = validUnits(db, body?.units ?? []);
+  if (units === null) return fail(400, 'รายการหน่วยงานไม่ถูกต้อง');
+
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO users (user, role, password_hash, active, created_at, updated_at, failed_count, locked_until)
+     VALUES (?, ?, ?, 1, ?, ?, 0, NULL)`,
+  ).run(name, role, hashPassword(password), now, now);
+  replaceUnits(db, name, units);
+  audit(db, user, 'user.create', { user: name, role, units });
+  return ok({ user: userPayload(db, db.prepare('SELECT * FROM users WHERE user = ?').get(name)) });
+}
+
+function updateUser(db, user, name, body) {
+  if (user.role !== 'data') return fail(403, 'เฉพาะผู้รับผิดชอบข้อมูลแก้ไขบัญชีได้');
+  const target = db.prepare('SELECT * FROM users WHERE user = ?').get(name);
+  if (!target) return fail(404, 'ไม่พบผู้ใช้');
+  const role = typeof body?.role === 'string' ? body.role : target.role;
+  const active = body?.active === undefined ? Boolean(target.active) : Boolean(body.active);
+  if (!ROLES.includes(role)) return fail(400, 'สิทธิ์ต้องเป็น nurse, exec หรือ data');
+  if (name === user.user && (role !== user.role || !active)) {
+    return fail(400, 'แก้สิทธิ์หรือปิดใช้งานบัญชีของตัวเองไม่ได้');
+  }
+
+  const otherData = db
+    .prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'data' AND active = 1 AND user <> ?")
+    .get(name).n;
+  if (target.role === 'data' && target.active && (role !== 'data' || !active) && otherData === 0) {
+    return fail(400, 'ต้องเหลือผู้รับผิดชอบข้อมูลที่ใช้งานได้อย่างน้อยหนึ่งคน');
+  }
+
+  const units = body?.units === undefined ? null : validUnits(db, body.units);
+  if (body?.units !== undefined && units === null) return fail(400, 'รายการหน่วยงานไม่ถูกต้อง');
+
+  const password = typeof body?.password === 'string' ? body.password : '';
+  if (password && password.length < 10) return fail(400, 'รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร');
+
+  const now = new Date().toISOString();
+  db.prepare('UPDATE users SET role = ?, active = ?, updated_at = ? WHERE user = ?').run(
+    role,
+    active ? 1 : 0,
+    now,
+    name,
+  );
+  if (password) db.prepare('UPDATE users SET password_hash = ? WHERE user = ?').run(hashPassword(password), name);
+  if (units !== null) replaceUnits(db, name, units);
+  if (password || role !== target.role || active !== Boolean(target.active)) deleteSessionsFor(db, name);
+  audit(db, user, 'user.update', {
+    user: name,
+    role,
+    active,
+    units: units ?? undefined,
+    passwordReset: Boolean(password),
+  });
+  return ok({ user: userPayload(db, db.prepare('SELECT * FROM users WHERE user = ?').get(name)) });
 }
 
 function audit(db, user, action, detail) {
@@ -640,7 +756,20 @@ export function handle(db, { method, path, query, headers, body, ip }) {
   const user = authenticate(headers, db);
   if (!user) return fail(401, 'ต้องเข้าสู่ระบบ');
 
-  if (method === 'GET' && path === '/api/session') return ok({ user });
+  if (method === 'GET' && path === '/api/session') {
+    return ok({ user: { ...user, units: unitsFor(db, user.user) } });
+  }
+
+  if (method === 'POST' && path === '/api/logout-all') {
+    deleteSessionsFor(db, user.user);
+    audit(db, user, 'auth.logout_all', {});
+    return { status: 200, body: { ok: true }, headers: { 'set-cookie': clearCookie() } };
+  }
+
+  if (method === 'GET' && path === '/api/users') return listUsers(db, user);
+  if (method === 'POST' && path === '/api/users') return createUser(db, user, body);
+  const userRoute = path.match(/^\/api\/users\/([^/]+)$/);
+  if (userRoute && method === 'PATCH') return updateUser(db, user, decodeURIComponent(userRoute[1]), body);
 
   if (method !== 'GET') {
     const gate = hitRateLimit(ip, `write:${user.user}`, 120, 60_000);
