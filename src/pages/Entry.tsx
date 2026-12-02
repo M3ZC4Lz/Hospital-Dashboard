@@ -230,7 +230,11 @@ export default function Entry({ role }: Props) {
       setError('งวดนี้ถูกล็อก — ระบุเหตุผลก่อนบันทึก');
       return;
     }
-    const payload = buildEntryPayload(draft);
+    const versions = new Map(values.map((v) => [v.metric, v.version]));
+    const payload = buildEntryPayload(draft).map((item) => {
+      const version = versions.get(item.metric);
+      return version === undefined ? item : { ...item, version };
+    });
     if (!payload.length) {
       setError('ยังไม่มีค่าที่แก้ไข');
       return;
@@ -256,7 +260,19 @@ export default function Entry({ role }: Props) {
       setValues(res.values);
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        const body = err.body as { warnings?: { metric: string; message: string }[] };
+        const body = err.body as {
+          warnings?: { metric: string; message: string }[];
+          conflicts?: { metric: string; current: number | null; value: number | null }[];
+          error?: string;
+        };
+        if (body.conflicts?.length) {
+          const names = body.conflicts.map((c) => METRIC_MAP.get(c.metric)?.name ?? c.metric).join(', ');
+          setWarnings([]);
+          setError(`${body.error ?? 'ข้อมูลถูกแก้ไขโดยผู้ใช้อื่น'} (${names}) — โหลดค่าล่าสุดแล้ว ตรวจและบันทึกอีกครั้ง`);
+          const res = await apiFetch<{ values: EntryValue[] }>(`/api/entries?period=${period}&unit=${unit}`);
+          setValues(res.values);
+          return;
+        }
         setWarnings(body.warnings ?? []);
         setError('มีคำเตือน — ตรวจแล้วกด “ยืนยันและบันทึก”');
       } else if (err instanceof ApiError && err.status === 400) {

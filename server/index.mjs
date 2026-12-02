@@ -9,7 +9,7 @@ const db = openDb(DB_PATH);
 const result = seed(db);
 console.log(`ฐานข้อมูลพร้อม รุ่น ${result.version} ${result.seeded ? '(นำเข้าใหม่)' : '(ใช้ข้อมูลเดิม)'}`);
 
-createServer((req, res) => {
+const server = createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
   let raw = '';
   req.on('data', (chunk) => {
@@ -35,6 +35,27 @@ createServer((req, res) => {
     res.writeHead(out.status, { 'content-type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(out.body));
   });
-}).listen(PORT, () => {
+});
+
+server.listen(PORT, () => {
   console.log(`API พร้อมที่ http://localhost:${PORT}`);
 });
+
+let closing = false;
+function shutdown(signal) {
+  if (closing) return;
+  closing = true;
+  console.log(`ปิดเซิร์ฟเวอร์ (${signal}) — เก็บ WAL และปิดฐานข้อมูล`);
+  server.close(() => {
+    try {
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      db.close();
+    } catch (err) {
+      console.error('ปิดฐานข้อมูลไม่สมบูรณ์:', err);
+    }
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(0), 5000).unref();
+}
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));

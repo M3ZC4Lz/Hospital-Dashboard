@@ -120,6 +120,48 @@ test('warnings block save until confirmed', () => {
   assert.equal(saved.status, 200);
 });
 
+test('stale version is rejected with 409 and keeps the newer value', () => {
+  const db = setup();
+  const before = get(db, 'pilot-data', '/api/entries', 'period=2026-10&unit=W5').body.values.find(
+    (v) => v.metric === 'new_admit',
+  );
+  const first = put(db, 'pilot-data', '/api/entries', {
+    period: '2026-10',
+    unit: 'W5',
+    confirmWarnings: true,
+    values: [{ metric: 'new_admit', value: 77, flag: 'ok', version: before.version }],
+  });
+  assert.equal(first.status, 200);
+
+  const stale = put(db, 'pilot-data', '/api/entries', {
+    period: '2026-10',
+    unit: 'W5',
+    confirmWarnings: true,
+    values: [{ metric: 'new_admit', value: 55, flag: 'ok', version: before.version }],
+  });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.conflicts[0].metric, 'new_admit');
+  assert.equal(stale.body.conflicts[0].expected, before.version);
+  assert.equal(stale.body.conflicts[0].current, before.version + 1);
+  assert.equal(stale.body.conflicts[0].value, 77);
+
+  const after = get(db, 'pilot-data', '/api/entries', 'period=2026-10&unit=W5').body.values.find(
+    (v) => v.metric === 'new_admit',
+  );
+  assert.equal(after.value, 77);
+});
+
+test('missing version still saves for legacy clients', () => {
+  const db = setup();
+  const res = put(db, 'pilot-data', '/api/entries', {
+    period: '2026-10',
+    unit: 'W5',
+    confirmWarnings: true,
+    values: [{ metric: 'new_admit', value: 88, flag: 'ok' }],
+  });
+  assert.equal(res.status, 200);
+});
+
 test('web entry overrides a pending conflict and records a decision', () => {
   const db = setup();
   const conflict = db
