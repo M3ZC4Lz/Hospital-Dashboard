@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb, seed, WEB_SOURCE_IDX } from './db.mjs';
 import { handle } from './app.mjs';
+import { authHeaders } from './test-auth.mjs';
 import dataset from '../src/data/dataset.json' with { type: 'json' };
 
 function setup(opts) {
@@ -10,9 +11,9 @@ function setup(opts) {
   return db;
 }
 
-const as = (user) => ({ 'x-pilot-user': user });
+const as = (db, user) => authHeaders(db, user);
 const get = (db, user, path, search = '') =>
-  handle(db, { method: 'GET', path, query: new URLSearchParams(search), headers: as(user), body: undefined });
+  handle(db, { method: 'GET', path, query: new URLSearchParams(search), headers: as(db, user), body: undefined });
 
 /** version ปัจจุบันของเซลล์ (undefined = ยังไม่มีแถว) */
 const versionOf = (db, period, unit, metric) =>
@@ -73,7 +74,7 @@ const put = (db, user, path, body) =>
     method: 'PUT',
     path,
     query: new URLSearchParams(),
-    headers: as(user),
+    headers: as(db, user),
     body,
   });
 
@@ -255,7 +256,7 @@ test('locked period blocks nurse but data can edit with a reason', () => {
     method: 'POST',
     path: '/api/periods/2026-10/lock',
     query: new URLSearchParams(),
-    headers: as('pilot-data'),
+    headers: as(db, 'pilot-data'),
     body: {},
   });
   assert.equal(lock.status, 200);

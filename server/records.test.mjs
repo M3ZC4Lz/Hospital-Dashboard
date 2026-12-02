@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb, seed } from './db.mjs';
 import { handle } from './app.mjs';
+import { authHeaders } from './test-auth.mjs';
 
 function setup() {
   const db = openDb(':memory:');
@@ -9,15 +10,15 @@ function setup() {
   return db;
 }
 
-const as = (user) => ({ 'x-pilot-user': user });
+const as = (db, user) => authHeaders(db, user);
 const get = (db, user, path, search = '') =>
-  handle(db, { method: 'GET', path, query: new URLSearchParams(search), headers: as(user), body: undefined });
+  handle(db, { method: 'GET', path, query: new URLSearchParams(search), headers: as(db, user), body: undefined });
 const put = (db, user, body) =>
   handle(db, {
     method: 'PUT',
     path: '/api/entries',
     query: new URLSearchParams(),
-    headers: as(user),
+    headers: as(db, user),
     body,
   });
 

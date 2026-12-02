@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb, seed } from './db.mjs';
 import { handle } from './app.mjs';
+import { authHeaders } from './test-auth.mjs';
 
 function setup() {
   const db = openDb(':memory:');
@@ -9,9 +10,9 @@ function setup() {
   return db;
 }
 
-const as = (user) => ({ 'x-pilot-user': user });
+const as = (db, user) => authHeaders(db, user);
 const get = (db, user, path, search = '') =>
-  handle(db, { method: 'GET', path, query: new URLSearchParams(search), headers: as(user), body: undefined });
+  handle(db, { method: 'GET', path, query: new URLSearchParams(search), headers: as(db, user), body: undefined });
 
 test('ตอบ 401 เมื่อไม่มีผู้ใช้', () => {
   const db = setup();
@@ -70,14 +71,14 @@ test('ยืนยันความขัดแย้งแล้วค่า�
     method: 'PUT',
     path: `/api/conflicts/${key}/decision`,
     query: new URLSearchParams(),
-    headers: as(`pilot-data`),
+    headers: as(db, `pilot-data`),
     body: { status: 'primary', reason: 'ตรวจกับต้นฉบับแล้ว' },
   });
   assert.equal(put.status, 200);
   const cell = get(db, 'pilot-data', '/api/cells', 'unit=W4&metric=w4_patients&from=2026-09&to=2026-09');
   assert.notEqual(cell.body.cells[0].value, null);
   const log = get(db, 'pilot-data', '/api/audit');
-  assert.equal(log.body.events[0].action, 'conflict.decide');
+  assert.ok(log.body.events.some((e) => e.action === 'conflict.decide'));
 });
 
 test('ผู้ที่ไม่ใช่ data ยืนยันความขัดแย้งไม่ได้ และเหตุผลต้องไม่ว่าง', () => {
@@ -87,7 +88,7 @@ test('ผู้ที่ไม่ใช่ data ยืนยันความ�
     method: 'PUT',
     path: `/api/conflicts/${key}/decision`,
     query: new URLSearchParams(),
-    headers: as('pilot-exec'),
+    headers: as(db, 'pilot-exec'),
     body: { status: 'primary', reason: 'x' },
   });
   assert.equal(denied.status, 403);
@@ -95,7 +96,7 @@ test('ผู้ที่ไม่ใช่ data ยืนยันความ�
     method: 'PUT',
     path: `/api/conflicts/${key}/decision`,
     query: new URLSearchParams(),
-    headers: as('pilot-data'),
+    headers: as(db, 'pilot-data'),
     body: { status: 'primary', reason: '  ' },
   });
   assert.equal(empty.status, 400);

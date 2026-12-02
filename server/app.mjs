@@ -1,14 +1,68 @@
-import { authenticate, canDecide, canViewMetric } from './policy.mjs';
+import { canDecide, canViewMetric } from './policy.mjs';
+import { authenticate, clearCookie, createSession, deleteSession, parseCookies, PILOT_USERS, sessionCookie, verifyPassword, SESSION_COOKIE } from './auth.mjs';
 import { canEditPeriod, flagToStatus, validateEntry } from './entry-rules.mjs';
 
 const DECISION_STATUS = ['primary', 'reference', 'excluded'];
 
-function ok(body) {
-  return { status: 200, body };
+function ok(body, headers) {
+  return headers ? { status: 200, body, headers } : { status: 200, body };
 }
 
 function fail(status, error) {
   return { status, body: { error } };
+}
+
+/**
+ * ตัวจำกัดอัตราคำขอแบบในหน่วยความจำ (พอสำหรับเซิร์ฟเวอร์เดียว)
+ * ถ้าไม่มี ip (เช่นใน unit test) จะไม่จำกัด
+ */
+const rateBuckets = new Map();
+function hitRateLimit(ip, bucket, limit, windowMs) {
+  if (!ip) return { allowed: true };
+  const key = `${bucket}|${ip}`;
+  const now = Date.now();
+  let entry = rateBuckets.get(key);
+  if (!entry || entry.reset <= now) {
+    entry = { count: 0, reset: now + windowMs };
+    rateBuckets.set(key, entry);
+  }
+  entry.count += 1;
+  if (rateBuckets.size > 5000) {
+    for (const [k, v] of rateBuckets) if (v.reset <= now) rateBuckets.delete(k);
+  }
+  if (entry.count <= limit) return { allowed: true };
+  return { allowed: false, retryAfter: Math.max(1, Math.ceil((entry.reset - now) / 1000)) };
+}
+
+function login(db, body, ip) {
+  const gate = hitRateLimit(ip, 'login', 8, 10 * 60_000);
+  if (!gate.allowed) {
+    return {
+      status: 429,
+      body: { error: 'พยายามเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่' },
+      headers: { 'retry-after': String(gate.retryAfter) },
+    };
+  }
+  const name = typeof body?.user === 'string' ? body.user.trim() : '';
+  const password = typeof body?.password === 'string' ? body.password : '';
+  const account = PILOT_USERS[name];
+  if (!account || !verifyPassword(name, password)) {
+    return fail(401, 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
+  }
+  const token = createSession(db, account);
+  audit(db, account, 'auth.login', {});
+  return {
+    status: 200,
+    body: { user: { user: account.user, role: account.role } },
+    headers: { 'set-cookie': sessionCookie(token) },
+  };
+}
+
+function logout(db, headers) {
+  const user = authenticate(headers, db);
+  if (user) audit(db, user, 'auth.logout', {});
+  deleteSession(db, parseCookies(headers.cookie)[SESSION_COOKIE]);
+  return { status: 200, body: { ok: true }, headers: { 'set-cookie': clearCookie() } };
 }
 
 function audit(db, user, action, detail) {
@@ -484,7 +538,7 @@ function auditLog(db, user) {
  * ตัวจัดการคำขอหลัก แยกจาก http เพื่อให้ทดสอบได้โดยไม่เปิดพอร์ต
  * @returns {{status: number, body: object}}
  */
-export function handle(db, { method, path, query, headers, body }) {
+export function handle(db, { method, path, query, headers, body, ip }) {
   if (method === 'GET' && path === '/api/health') return ok({ ok: true });
 
   if (method === 'GET' && path === '/api/meta') {
@@ -493,8 +547,24 @@ export function handle(db, { method, path, query, headers, body }) {
     return ok({ meta, categories });
   }
 
-  const user = authenticate(headers);
+  if (method === 'POST' && path === '/api/login') return login(db, body, ip);
+  if (method === 'POST' && path === '/api/logout') return logout(db, headers);
+
+  const user = authenticate(headers, db);
   if (!user) return fail(401, 'ต้องเข้าสู่ระบบ');
+
+  if (method === 'GET' && path === '/api/session') return ok({ user });
+
+  if (method !== 'GET') {
+    const gate = hitRateLimit(ip, `write:${user.user}`, 120, 60_000);
+    if (!gate.allowed) {
+      return {
+        status: 429,
+        body: { error: 'บันทึกถี่เกินไป กรุณารอสักครู่' },
+        headers: { 'retry-after': String(gate.retryAfter) },
+      };
+    }
+  }
 
   if (method === 'GET' && path === '/api/dataset') return datasetFor(db, user);
   if (method === 'GET' && path === '/api/periods') return periodsFor(db);
