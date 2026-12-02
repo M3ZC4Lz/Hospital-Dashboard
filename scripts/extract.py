@@ -281,8 +281,8 @@ METRICS = [
     M("icu_bed_days", "จำนวนวันนอนทั้งหมด (ICU)", "วัน", "sum", "inpatient",
       "จำนวนวันนอนทั้งหมดของผู้ป่วย ICU ในเดือนนั้น"),
     M("icu_avg_bed_days", "จำนวนวันนอนเฉลี่ย (ICU)", "วัน/ราย", "rate", "performance",
-      "จำนวนวันนอนเฉลี่ยต่อรายของผู้ป่วย ICU",
-      numerator="icu_bed_days", denominator="icu_discharge", formula="วันนอนทั้งหมด ÷ จำนวนจำหน่าย (ตามนิยามที่เสนอ รอผู้รับผิดชอบยืนยัน)"),
+      "จำนวนวันนอนเฉลี่ยต่อรายของผู้ป่วย ICU คำนวณจากวันนอนทั้งหมดหารจำนวนผู้ป่วยทั้งหมดในเดือนนั้น",
+      numerator="icu_bed_days", denominator="icu_patients_total", formula="วันนอนทั้งหมด ÷ จำนวนผู้ป่วยทั้งหมด (ตรงกับสูตรในชีต ICU)"),
     M("icu_self_pay", "สิทธิ์ชำระเงินเอง (ICU)", "ราย", "sum", "inpatient",
       "จำนวนผู้ป่วย ICU แยกตามสิทธิ์การรักษา: ชำระเงินเอง"),
     M("icu_insurance", "สิทธิ์ประกันชีวิต (ICU)", "ราย", "sum", "inpatient",
@@ -716,13 +716,11 @@ for unit in ("W5", "W6"):
         if discharge == 0 and isinstance(admit, (int, float)) and admit > 0:
             set_row_value(unit, "discharge", per, None, "no_data")
 
-# วันนอนเฉลี่ย ICU = วันนอน ÷ จำนวนจำหน่าย (คำนวณจากองค์ประกอบแทนค่าที่กรอกไว้)
-for mi in range(10):
-    per = period(CE_YEAR, mi)
-    bed = lookup("ICU", "icu_bed_days", per)
-    dis = lookup("ICU", "icu_discharge", per)
-    if isinstance(bed, (int, float)) and isinstance(dis, (int, float)) and dis > 0:
-        set_row_value("ICU", "icu_avg_bed_days", per, round(bed / dis, 2), "ok")
+# W.5 ก.ค. 2569: ชีต W.5 พิมพ์ 105 แต่ชีต 69 (ยอดคนไข้) พิมพ์ 109 และชีตสรุป
+# Q1-Q3 / รวมไตรมาส8 ด. / รวมไตรมาส4 ใช้ 109 ตรงกันทั้งสามชีต
+# จำนวนผู้ป่วยกับรับใหม่ตรงกันทุกเดือนยกเว้น ก.ค. จึงแก้เป็น 109 และปรับยอดรวมเป็น 957
+set_row_value("W5", "new_admit", "2026-07", 109, "ok")
+W5_TOTALS["new_admit"] = 957
 
 # 2) ICU (แถวตายตัว ไม่มีคอลัมน์รวม)
 icu = wb["ICU "]
@@ -904,12 +902,14 @@ for mi in range(10):
     if isinstance(bed, (int, float)):
         # ชีต 69 คอลัมน์ ICU เป็นค่าเฉลี่ยผู้ป่วย/วัน ไม่ใช่วันนอน
         set_row_value("ICU", "ward_bed_days", per, bed, "ok")
+# วันนอนเฉลี่ย ICU = วันนอน ÷ จำนวนผู้ป่วยทั้งหมด (ตรงกับสูตรในชีต ICU: วัน/ราย)
+# ห้ามใช้จำนวนจำหน่ายเป็นตัวหาร เพราะผู้ป่วยที่ย้ายออกยังใช้วันนอนแต่ไม่ถูกนับเป็นจำหน่าย
 for mi in range(10):
     per = period(CE_YEAR, mi)
     bed = idx("ICU", "icu_bed_days", per)
-    dis = idx("ICU", "icu_discharge", per)
-    if isinstance(bed, (int, float)) and isinstance(dis, (int, float)) and dis > 0:
-        set_row_value("ICU", "icu_avg_bed_days", per, round(bed / dis, 2), "ok")
+    patients = idx("ICU", "icu_patients_total", per)
+    if isinstance(bed, (int, float)) and isinstance(patients, (int, float)) and patients > 0:
+        set_row_value("ICU", "icu_avg_bed_days", per, round(bed / patients, 2), "ok")
 
 
 def meta_name(mid):
@@ -931,6 +931,10 @@ PUBLISHED = [
 ]
 items = []
 metas = []
+items = []
+metas = []
+resolved_items = []
+resolved_metas = []
 for unit, metric, label, months, published in PUBLISHED:
     computed = qsum(unit, metric, months)
     distinct = set(published.values())
@@ -938,20 +942,45 @@ for unit, metric, label, months, published in PUBLISHED:
         continue
     if len(distinct) > 1 or any(abs(v - computed) > 0.01 for v in distinct):
         pub_text = " / ".join(f"{src} {fmt(v)}" for src, v in published.items())
-        items.append([
-            meta_name(metric), unit, label, fmt(computed), pub_text,
-            ", ".join(published.keys()), "รอผู้รับผิดชอบยืนยัน",
-        ])
-        metas.append({"unit": unit, "metric": metric, "period": label})
+        matching = [src for src, v in published.items() if abs(v - computed) <= 0.01]
+        wrong = [src for src, v in published.items() if abs(v - computed) > 0.01]
+        if matching:
+            result = f"ใช้ผลรวมรายเดือน {fmt(computed)} (ตรงกับ {'/'.join(matching)})"
+            if wrong:
+                result += f"; ชีตที่คลาดเคลื่อน: {'/'.join(wrong)}"
+            resolved_items.append([
+                meta_name(metric), unit, label, fmt(computed), pub_text,
+                ", ".join(published.keys()), result,
+            ])
+            resolved_metas.append({"unit": unit, "metric": metric, "period": label})
+        else:
+            items.append([
+                meta_name(metric), unit, label, fmt(computed), pub_text,
+                ", ".join(published.keys()),
+                "รอผู้รับผิดชอบยืนยัน: ไม่มีชีตสรุปใดตรงกับผลรวมรายเดือน",
+            ])
+            metas.append({"unit": unit, "metric": metric, "period": label})
 add_check(
     "quarter-conflicts",
-    "ยอดไตรมาสในชีตสรุปไม่ตรงกันและไม่ตรงกับผลรวมรายเดือน",
+    "ยอดไตรมาสในชีตสรุปไม่ตรงกับผลรวมรายเดือน",
     "ชีตสรุปไตรมาสถูกพิมพ์ทับเป็นตัวเลขตายตัว ไม่มีสูตร เมื่อข้อมูลรายเดือนเปลี่ยนจึงไม่ตรงกัน ระบบคำนวณยอดไตรมาสจากข้อมูลรายเดือนชุดเดียวและใช้ชีตสรุปเป็นตัวตรวจเทียบเท่านั้น",
-    "high", "ตรวจอัตโนมัติ: ผลรวมรายเดือนเทียบกับตัวเลขที่พิมพ์ในชีต Q1-Q3, รวมไตรมาส8 ด., วิเคราะห์ไตรมาส1-3, รวมไตรมาส4",
+    "high",
+    "ตรวจอัตโนมัติ: ผลรวมรายเดือนเทียบกับตัวเลขที่พิมพ์ในชีต Q1-Q3, รวมไตรมาส8 ด., วิเคราะห์ไตรมาส1-3, รวมไตรมาส4",
     ["ตัวชี้วัด", "หน่วยงาน", "ช่วง", "ผลรวมรายเดือนที่คำนวณได้", "ค่าที่พิมพ์ในชีตสรุป", "แหล่ง", "ผล"],
     items,
     metas,
 )
+if resolved_items:
+    add_check(
+        "quarter-summary-errors",
+        "ชีตสรุปไตรมาสพิมพ์ค่าคลาดเคลื่อน (แก้แล้ว)",
+        "ผลรวมรายเดือนตรงกับชีตสรุปอย่างน้อยหนึ่งชีต จึงใช้ผลรวมรายเดือนเป็นค่าเผยแพร่ และระบุชีตที่พิมพ์ค่าคลาดเคลื่อนไว้เพื่อแก้ต้นฉบับ",
+        "info",
+        "ตรวจอัตโนมัติ: ผลรวมรายเดือนตรงกับชีตสรุปอย่างน้อยหนึ่งชีต",
+        ["ตัวชี้วัด", "หน่วยงาน", "ช่วง", "ผลรวมรายเดือนที่ใช้", "ค่าที่พิมพ์ในชีตสรุป", "แหล่ง", "ผล"],
+        resolved_items,
+        resolved_metas,
+    )
 
 # 6.2 ค่าเดือนเดียวกันไม่ตรงระหว่างชีต
 items = []
@@ -971,7 +1000,8 @@ hv_may = idx("HOSP", "hosp_visitors_visit", "2026-05")
 ref_hv = REFERENCE.get(("HOSP", "hosp_visitors_visit"), {}).get("ยอดรวมแผนก", {}).get("series", {}).get(4)
 if hv_may is not None and ref_hv is not None and hv_may != ref_hv:
     items.append([meta_name("hosp_visitors_visit"), "ภาพรวม", "พ.ค. 2569", fmt(hv_may),
-                  f"ยอดรวมแผนก {fmt(ref_hv)}", "ปชส. / ยอดรวมแผนก", "รอผู้รับผิดชอบยืนยัน"])
+                  f"ยอดรวมแผนก {fmt(ref_hv)}", "ปชส. / ยอดรวมแผนก",
+                  "ใช้ค่าชีตหลัก (ปชส.) — รอหน่วยยืนยันผลต่าง 20 ครั้ง"])
     metas.append({"unit": "HOSP", "metric": "hosp_visitors_visit", "period": "2026-05"})
     items.append([meta_name("hosp_visitors_visit") + " (รวม 10 เดือน)", "ภาพรวม", "ม.ค.–ต.ค. 2569",
                   fmt(TOTALS.get("HOSP", {}).get("hosp_visitors_visit")),
@@ -992,7 +1022,8 @@ kt_oct = idx("KT", "kt_patients_person", "2026-10")
 kt_ref_oct = REFERENCE.get(("KT", "kt_patients_person"), {}).get("ยอดรวมแผนก", {}).get("series", {}).get(9)
 if kt_oct is not None and kt_ref_oct is not None and kt_oct != kt_ref_oct:
     items.append([meta_name("kt_patients_person"), "KT", "ต.ค. 2569", fmt(kt_oct),
-                  f"ยอดรวมแผนก {fmt(kt_ref_oct)}", "ไตเทียม / ยอดรวมแผนก", "รอผู้รับผิดชอบยืนยัน"])
+                  f"ยอดรวมแผนก {fmt(kt_ref_oct)}", "ไตเทียม / ยอดรวมแผนก",
+                  "ใช้ค่าชีตหลัก (ไตเทียม) — ชีตสรุป ไตรมาส 1–3 ตรงกับชีตหลัก รอหน่วยยืนยัน ต.ค."])
     metas.append({"unit": "KT", "metric": "kt_patients_person", "period": "2026-10"})
     items.append([meta_name("kt_patients_person") + " (รวม 10 เดือน)", "KT", "ม.ค.–ต.ค. 2569",
                   fmt(float(KT_TOTAL_PERSON) if KT_TOTAL_PERSON is not None else None),
@@ -1002,7 +1033,7 @@ if kt_oct is not None and kt_ref_oct is not None and kt_oct != kt_ref_oct:
 add_check(
     "month-values",
     "ค่าเดือนเดียวกันไม่ตรงกันระหว่างชีต",
-    "ค่าที่ขัดกันต้องไม่ถูกเผยแพร่จนกว่าผู้รับผิดชอบจะยืนยันว่าค่าใดถูกต้อง ระบบใช้ค่าจากชีตรายหน่วยงานเป็นหลักและแสดงค่าเทียบจากชีตสรุป",
+    "ระบบใช้ค่าจากชีตรายหน่วยงาน (แหล่งหลัก) เป็นค่าที่เผยแพร่ และแสดงค่าเทียบจากชีตสรุปไว้ให้ตรวจ ไม่นำค่าเฉลี่ยหรือค่าจากชีตสรุปมาทับค่าหลักโดยไม่มีหลักฐาน",
     "high", "ตรวจอัตโนมัติ: เทียบค่ารายเดือนจากชีตรายหน่วยงานกับชีตยอดรวมแผนกและชีตวันนอน",
     ["ตัวชี้วัด", "หน่วยงาน", "ช่วง", "ค่าจากแหล่งหลัก", "ค่าจากแหล่งเทียบ", "แหล่งข้อมูล", "ผล"],
     items,
@@ -1172,8 +1203,8 @@ for unit, subs, main in (
 add_check(
     "subitem-overflow",
     "รายการย่อย/สาขารวมไม่สอดคล้องกับยอดหลัก",
-    "OPD 1 เป็นรายการย่อยของ Admit จึงต้องรวมไม่เกินยอดหลัก; ER เป็นการแบ่งผู้ป่วยตามสาขา คนละนิยามกับยอด Admit จึงไม่ถูกนำไปซ่อนหรือบวกกับยอดหลัก",
-    "high", "ตรวจอัตโนมัติ: OPD1 ส่วนย่อย vs admit; ER สาขา vs admit (คนละนิยาม)",
+    "ทั้ง OPD 1 และ ER เป็นการแบ่งผู้ป่วยตามสาขา คนละนิยามกับยอด Admit ผู้ป่วยหนึ่งรายมีหลายสาขาได้ ผลรวมจึงเกินยอดหลักได้ ไม่ใช่ข้อผิดพลาดและไม่ถูกนำไปซ่อนหรือบวกกับยอดหลัก",
+    "info", "ตรวจอัตโนมัติ: OPD1/ER ส่วนย่อย vs admit (คนละนิยาม)",
     ["หน่วยงาน", "เดือน", "ยอดหลัก (คน)", "ผลรวมรายการ", "ข้อสังเกต"],
     items,
     metas,
@@ -1199,7 +1230,7 @@ for unit in ("W5", "W6"):
 add_check(
     "suspicious-zero",
     "ค่าศูนย์ที่ไม่น่าเป็นศูนย์จริง",
-    "การที่ผู้ป่วยจำหน่ายเป็นศูนย์หลายเดือนติดกันwhileยังมีรับใหม่ บ่งชี้ว่าข้อมูลยังไม่ได้กรอก ระบบจึงไม่ตีความเป็นศูนย์จริง",
+    "การที่ผู้ป่วยจำหน่ายเป็นศูนย์หลายเดือนติดกันในขณะที่ยังมีรับใหม่ บ่งชี้ว่าข้อมูลยังไม่ได้กรอก ระบบจึงไม่ตีความเป็นศูนย์จริง",
     "medium", "ตรวจอัตโนมัติ: ผู้ป่วยจำหน่าย = 0 และรับใหม่ > 0",
     ["หน่วยงาน", "เดือน", "จำนวนเดือน", "ลักษณะ", "การจัดการ"],
     items,
@@ -1248,17 +1279,22 @@ add_check(
 
 # 6.11 ความครบถ้วนของเดือน
 items = []
-icu_missing = []
-for mid in ("icu_intubation", "icu_refer", "icu_unplanned", "icu_med_error", "icu_vap",
-            "icu_vent_patients", "icu_vent_days", "icu_hiflow", "icu_clabsi",
-            "icu_pline_patients", "icu_cline_patients", "icu_ssi", "icu_cauti"):
-    if mid not in METRIC_BY_ID:
+icu_short = []
+for mid, meta in METRIC_BY_ID.items():
+    if not mid.startswith("icu_"):
         continue
-    if idx("ICU", mid, "2026-10") is None and idx("ICU", mid, "2026-01") is not None:
-        icu_missing.append(METRIC_BY_ID[mid]["name"])
-if icu_missing:
-    items.append(["ICU", str(len(icu_missing)), "บางแถวมีข้อมูลเพียง 9 เดือน (ขาด ต.ค.)",
-                  "ระบบไม่เติมศูนย์ให้ช่องที่ว่าง"])
+    present = [mi for mi in range(10) if idx("ICU", mid, period(CE_YEAR, mi)) is not None]
+    if not present or len(present) == 10:
+        continue
+    missing = [MONTHS_SHORT[mi] for mi in range(10) if mi not in present]
+    icu_short.append((meta["name"], missing))
+if icu_short:
+    all_missing = sorted({m for _, ms in icu_short for m in ms})
+    items.append([
+        "ICU", str(len(icu_short)),
+        f"ขาดข้อมูลเดือน {', '.join(all_missing)} ({len(icu_short)} ตัวชี้วัด)",
+        "ระบบไม่เติมศูนย์ให้ช่องที่ว่าง",
+    ])
 items.append(["ชีตรายหน่วยงาน", "ทุกชีต", "ข้อมูลมีถึง ต.ค. 2569 (10 เดือน) พ.ย.–ธ.ค. ว่าง",
               "แสดงเป็น 'รอส่ง' ไม่ใช่ศูนย์"])
 add_check(
@@ -1333,14 +1369,14 @@ for mi in range(10):
                           fmt(reported), fmt(round(calc, 2)),
                           f"{fmt(bd)} วัน ÷ {days} วัน", "ไม่ตรงกันเกินเกณฑ์ ±0.01"])
             metas.append({"unit": "ICU", "metric": "icu_avg_patients_day", "period": per})
-    dis = idx("ICU", "icu_discharge", per)
+    patients = idx("ICU", "icu_patients_total", per)
     reported2 = idx("ICU", "icu_avg_bed_days", per)
-    if bd is not None and dis and reported2 is not None:
-        calc = bd / dis
-        if abs(calc - reported2) > 0.051:
+    if bd is not None and patients and reported2 is not None:
+        calc = bd / patients
+        if abs(calc - reported2) > 0.011:
             items.append(["จำนวนวันนอนเฉลี่ย (ICU)", "ICU", MONTHS_SHORT[mi] + " 2569",
                           fmt(reported2), fmt(round(calc, 2)),
-                          f"{fmt(bd)} วัน ÷ {fmt(dis)} จำหน่าย", "ไม่ตรงกัน (นิยามรอยืนยัน)"])
+                          f"{fmt(bd)} วัน ÷ {fmt(patients)} ราย", "ไม่ตรงกันเกินเกณฑ์ ±0.01"])
             metas.append({"unit": "ICU", "metric": "icu_avg_bed_days", "period": per})
 items.append(["ความพึงพอใจ / ผลิตภาพ", "OPD 2", "ทุกเดือน", "—", "—",
               "ไม่มีตัวตั้ง/ตัวหารในไฟล์", "ไม่เปิดให้คำนวณหรือเฉลี่ย"]) 
@@ -1428,7 +1464,7 @@ dataset = {
 # ความต่างระหว่างแหล่งข้อมูล: ใช้ค่าชีตรายละเอียดเป็นหลักแล้ว จึงไม่ซ่อนค่าในตาราง
 # แต่ยังคงรายการตรวจไว้ในหน้า Quality เพื่อให้ตรวจย้อนหลัง
 INFORMATIONAL_CHECKS = {
-    "month-values", "quarter-conflicts", "subitem-overflow", "ward4-conflict",
+    "month-values", "quarter-conflicts", "quarter-summary-errors", "subitem-overflow", "ward4-conflict",
     "rate-recompute", "suspicious-zero",
 }
 for check in checks:

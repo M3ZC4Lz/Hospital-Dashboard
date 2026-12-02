@@ -90,7 +90,7 @@ class GoldenNumberTests(unittest.TestCase):
         self.assertEqual(sum_months("KT", "kt_patients_person", [1, 2, 3]), 220)
         self.assertEqual(sum_months("HOSP", "hosp_inpatients", [7, 8, 9]), 787)
         self.assertEqual(sum_months("HOSP", "hosp_visitors_visit", [4, 5, 6]), 13406)
-        self.assertEqual(INDEX[("W5", "new_admit", "2026-07")], 105)
+        self.assertEqual(INDEX[("W5", "new_admit", "2026-07")], 109)
         self.assertEqual(INDEX[("HOSP", "hosp_visitors_visit", "2026-05")], 4557)
         self.assertEqual(INDEX[("KT", "kt_patients_person", "2026-10")], 79)
 
@@ -100,7 +100,16 @@ class GoldenNumberTests(unittest.TestCase):
         self.assertEqual(icu_total, 11)
         self.assertIsNone(INDEX[("W5", "discharge", "2026-06")])
         self.assertIsNone(INDEX[("W6", "discharge", "2026-01")])
-        self.assertEqual(INDEX[("ICU", "icu_avg_bed_days", "2026-06")], 2)
+        # วันนอนเฉลี่ย ICU = วันนอน ÷ จำนวนผู้ป่วยทั้งหมด (มิ.ย. 2 วัน / 2 ราย = 1)
+        self.assertEqual(INDEX[("ICU", "icu_avg_bed_days", "2026-06")], 1)
+        for mi in range(1, 11):
+            per = f"2026-{mi:02d}"
+            bed = INDEX.get(("ICU", "icu_bed_days", per))
+            patients = INDEX.get(("ICU", "icu_patients_total", per))
+            avg = INDEX.get(("ICU", "icu_avg_bed_days", per))
+            if bed is not None and patients:
+                self.assertIsNotNone(avg, per)
+                self.assertAlmostEqual(avg, round(bed / patients, 2), places=2, msg=per)
 
     def test_nonsummable_metric_has_no_imported_total(self):
         self.assertIsNone(INDEX.get(("KT", "kt_patients_person", "2026-12")))
@@ -150,9 +159,11 @@ class QualityChecksTests(unittest.TestCase):
 
     def test_known_conflicts_are_detected(self):
         by_id = {c["id"]: c for c in QUALITY["checks"]}
-        self.assertGreaterEqual(by_id["quarter-conflicts"]["count"], 5)
+        quarter_total = by_id["quarter-conflicts"]["count"] + by_id.get("quarter-summary-errors", {}).get("count", 0)
+        self.assertGreaterEqual(quarter_total, 5)
+        self.assertGreaterEqual(by_id["quarter-conflicts"]["count"], 1)
         month_cells = " ".join(" ".join(row) for row in by_id["month-values"]["items"])
-        self.assertIn("105", month_cells)
+        self.assertIn("4,557", month_cells)
         self.assertIn("79", month_cells)
         self.assertGreaterEqual(by_id["er-equal-values"]["count"], 1)
         rate_cells = " ".join(" ".join(row) for row in by_id["rate-recompute"]["items"])

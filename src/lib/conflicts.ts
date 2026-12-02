@@ -176,6 +176,7 @@ export const INFORMATIONAL_CHECK_IDS = new Set([
   'totals-verified',
   'month-values',
   'quarter-conflicts',
+  'quarter-summary-errors',
   'subitem-overflow',
   'ward4-conflict',
   'rate-recompute',
