@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { readFileSync } from 'node:fs';
 import { login, passwordFor } from './auth';
 
 test('แดชบอร์ดโหลดได้ และไม่มี accessibility violation ระดับ critical', async ({ page }) => {
@@ -23,6 +24,22 @@ test('ตารางข้อมูลแสดงผล และส่งอ�
 
   const [download] = await Promise.all([page.waitForEvent('download'), exportButton.click()]);
   expect(download.suggestedFilename()).toMatch(/\.csv$/);
+});
+
+test('มุมมองตามไฟล์ Excel ส่งออกเป็น .xlsx ได้', async ({ page }) => {
+  await login(page);
+  await page.goto('/?page=records&view=sheet');
+
+  const button = page.getByRole('button', { name: 'ส่งออก Excel' });
+  await expect(button).toBeEnabled();
+  const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
+  expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
+
+  const path = await download.path();
+  expect(path).toBeTruthy();
+  const bytes = readFileSync(path!);
+  expect(bytes.subarray(0, 2).toString('latin1')).toBe('PK');
+  expect(bytes.length).toBeGreaterThan(10_000);
 });
 
 test('ผู้บริหารเปิดหน้ากรอกข้อมูลไม่ได้', async ({ page }) => {
@@ -54,4 +71,34 @@ test('รหัสผ่านผิดเข้าสู่ระบบไม�
 
   const forged = await page.request.get('/api/units', { headers: { 'x-pilot-user': 'pilot-data' } });
   expect(forged.status()).toBe(401);
+});
+
+test('บันทึกข้อมูลรายเดือนแล้วคงอยู่หลังโหลดใหม่', async ({ page }) => {
+  await login(page);
+  await page.goto('/?page=entry&period=2026-11&unit=W5');
+
+  const input = page.getByLabel('รับใหม่', { exact: true });
+  await expect(input).toBeVisible();
+  await input.fill('98');
+  await page.getByRole('button', { name: /บันทึกและเผยแพร่/ }).click();
+  await expect(page.getByText(/เผยแพร่แล้ว/)).toBeVisible();
+
+  await page.reload();
+  await page.goto('/?page=entry&period=2026-11&unit=W5');
+  await expect(page.getByLabel('รับใหม่', { exact: true })).toHaveValue('98');
+});
+
+test('รายงานสรุปและตารางข้อมูลไม่มี accessibility violation ระดับ critical', async ({ page }) => {
+  await login(page, 'pilot-data');
+
+  for (const url of ['/?page=report', '/?page=records']) {
+    await page.goto(url);
+    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    const critical = results.violations.filter((v) => v.impact === 'critical');
+    expect(critical.map((v) => v.id), url).toEqual([]);
+  }
+
+  await page.goto('/?page=report');
+  await expect(page.getByRole('heading', { name: 'รายงานสรุปฝ่ายการพยาบาล' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'พิมพ์ / บันทึก PDF' })).toBeVisible();
 });

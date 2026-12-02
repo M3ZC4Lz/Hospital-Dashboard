@@ -136,6 +136,15 @@ node node_modules\eslint\bin\eslint.js .
 node node_modules\vite\bin\vite.js build --outDir "$env:TEMP\hd-build" --emptyOutDir
 ```
 
+## โครงสร้างฐานข้อมูลและการย้ายรุ่น
+
+`server/db.mjs` มี `MIGRATIONS` เรียงตาม `version` และตาราง `schema_migrations` บันทึกว่ารันอะไรแล้ว
+เมื่อเปิดฐานข้อมูลเดิม ระบบจะรันเฉพาะ migration ที่ยังไม่เคยรัน ใน transaction แยกทีละตัว
+
+- เพิ่มการเปลี่ยนแปลง schema ให้เพิ่ม object ใหม่ใน `MIGRATIONS` (ห้ามแก้ของเก่า)
+- เปิดฐานข้อมูลใหม่หนึ่งครั้งเพื่อทดสอบ: `pnpm run test:server`
+- ฐานข้อมูลเดิมจะได้คอลัมน์/ตารางใหม่โดยไม่ต้องลบข้อมูล
+
 ## ข้อจำกัดที่รู้
 
 - ใช้บัญชีนำร่อง + คุกกี้เซสชัน ยังไม่มี SSO; ต้องตั้ง `NURSING_PASSWORDS` และ `COOKIE_SECURE=1` บน HTTPS
