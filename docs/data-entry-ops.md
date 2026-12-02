@@ -61,33 +61,56 @@ BACKUP_KEEP_DAYS=30 pnpm run backup
 
 ตัวแปรที่ใช้: `DB_PATH` (ต้นทาง), `BACKUP_DIR` (ปลายทาง), `BACKUP_KEEP_DAYS`
 
+### ตั้งเวลาสำรองอัตโนมัติ
+
+```powershell
+# Windows Task Scheduler — วันละ 21:00
+schtasks /Create /TN "NursingDBBackup" /SC DAILY /ST 21:00 ^
+  /TR "cmd /c cd /d C:\path\to\Hospital-Dashboard && pnpm run backup"
+```
+
+```bash
+# Linux/macOS — cron วันละ 21:00
+0 21 * * * cd /srv/hospital-dashboard && BACKUP_KEEP_DAYS=30 pnpm run backup >> /var/log/nursing-backup.log 2>&1
+```
+
+ทดสอบกู้คืนจริงอย่างน้อยเดือนละครั้ง — สำเนาที่ยังไม่เคยเปิดอ่านไม่ใช่การสำรองข้อมูล
+
 ### กู้คืน
 
 ```bash
-# 1) หยุดเซิร์ฟเวอร์ก่อน เพื่อไม่ให้มี -wal ค้าง
-# 2) เก็บของเดิมไว้เผื่อกรณีผิดพลาด
-mv server/data/nursing.sqlite server/data/nursing.before-restore.sqlite
-# 3) เอาไฟล์สำรองไปแทน
-cp backups/nursing-20261202-1004.sqlite server/data/nursing.sqlite
-# 4) สตาร์ทเซิร์ฟเวอร์แล้วตรวจ /api/health และจำนวนแถว
-pnpm server
+pnpm run restore -- backups/nursing-20261202-1004.sqlite          # ต้องหยุดเซิร์ฟเวอร์ก่อน
+pnpm run restore -- backups/nursing-20261202-1004.sqlite --force  # เขียนทับฐานข้อมูลเดิม
 ```
 
-หลังกู้คืน ระบบจะสร้าง `-wal`/`-shm` ใหม่เอง; อย่าลบไฟล์ `-wal` ของฐานข้อมูลที่กำลังใช้งาน
+สคริปต์ตรวจ `PRAGMA integrity_check`, จำนวนแถว และรุ่นข้อมูลทั้งก่อนและหลังคัดลอก
+ถ้าไฟล์เสียจะหยุดโดยไม่แตะฐานข้อมูลเดิม. หลังกู้คืนเปิดเซิร์ฟเวอร์แล้วตรวจ `/api/health`
+และหน้า “คุณภาพข้อมูล”.
 
 ## นำเข้าข้อมูลทั้งหมดจาก Excel
 
 เมื่อไฟล์ Excel เปลี่ยน:
 
 ```powershell
-# 1) วางไฟล์ชื่อ สถิติรายงานประจำเดือนฝ่ายการปี2569.xlsx ที่ root โปรเจกต์
-python scripts\extract.py          # เขียน src/data/dataset.json + quality.json
-node scripts\import_all.mjs       # reseed SQLite; เก็บแถวที่กรอกเว็บไว้
-# 2) restart server
-node server/index.mjs
+pnpm run publish
 ```
 
-`import_all.mjs` ลบเฉพาะแถว `origin='seed'` แล้วนำเข้าใหม่ทั้งหมด; แถว `origin='web'` ไม่ถูกลบ.
+`publish` ทำสามขั้นให้อัตโนมัติ: `scripts/extract.py` → `scripts/import_all.mjs` → ตรวจว่า
+จำนวนแถวในฐานข้อมูลตรงกับ `dataset.json` และรุ่นข้อมูลตรงกัน. ถ้าไม่ตรงจะ exit code 1.
+
+`import_all.mjs` ลบเฉพาะแถว `origin='seed'` แล้วนำเข้าใหม่ทั้งหมดใน transaction เดียว;
+แถว `origin='web'` ไม่ถูกลบ. เซิร์ฟเวอร์ที่เปิดอยู่เห็นข้อมูลใหม่หลัง commit ทันที —
+**ไม่ต้องรีสตาร์ต API**.
+
+ตรวจสุขภาพระบบ:
+
+```bash
+curl http://localhost:8787/api/health
+# {"ok":true,"version":"v2569.1","cells":1964,"periods":118,"lastWrite":"...","uptimeSec":123}
+```
+
+เซิร์ฟเวอร์เขียน log บรรทัดเดียวต่อคำขอ (`GET /api/dataset 200 12.4ms`) ยกเว้น `/api/health`
+เพื่อไม่ให้ log ท่วมเมื่อมีตัวตรวจสุขภาพยิงถี่.
 
 ## นำเข้าค่าจากชุดข้อมูลเดิม
 
@@ -96,7 +119,8 @@ python scripts\entry_payload.py --period 2026-10 --unit W5
 python scripts\entry_payload.py --period 2026-10 --unit W5 --apply http://localhost:8787
 ```
 
-- dry-run พิมพ์ JSON; `--apply` ส่งด้วย `pilot-data`
+- dry-run พิมพ์ JSON; `--apply` เข้าสู่ระบบด้วย `NURSING_USER` / `NURSING_PASSWORD`
+  (ค่าเริ่มต้น `pilot-data` / `data-pilot-2569`) แล้วใช้คุกกี้เซสชัน
 - `--apply` จะดึง version ล่าสุดจาก `/api/entries` มาใส่ทุกเซลล์ที่มีอยู่แล้ว เพราะ `PUT /api/entries`
   บังคับ `version` เมื่อเซลล์มีอยู่ (กันการเขียนทับ) — เซลล์ใหม่ส่งโดยไม่มี version ได้
 - ใช้เมื่อต้องการ migrate ค่าเก่าที่ตรวจแล้ว ไม่ใช่การ import Excel สด

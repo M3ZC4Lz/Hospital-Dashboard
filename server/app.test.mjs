@@ -27,6 +27,18 @@ test('เมตาดาต้าเปิดได้โดยไม่ต้�
   assert.ok(r.body.meta.dataVersion);
 });
 
+test('health รายงานจำนวนแถว รุ่นข้อมูล และเวลาเขียนล่าสุด', () => {
+  const db = setup();
+  const r = handle(db, { method: 'GET', path: '/api/health', query: new URLSearchParams(), headers: {}, body: undefined });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.cells, 1964);
+  assert.ok(r.body.periods > 100);
+  assert.ok(r.body.version);
+  assert.ok(r.body.lastWrite);
+  assert.equal(typeof r.body.uptimeSec, 'number');
+});
+
 test('พยาบาลไม่เห็นตัวชี้วัดหมวดคุณภาพ และ API ปฏิเสธการเรียกตรง', () => {
   const db = setup();
   const list = get(db, 'pilot-nurse', '/api/metrics').body.metrics;

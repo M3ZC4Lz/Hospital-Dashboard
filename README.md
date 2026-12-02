@@ -132,7 +132,10 @@ COOKIE_SECURE=1 NURSING_PASSWORDS='{"pilot-data":"..."}' pnpm server   # http://
 
 - ตั้ง reverse proxy (Caddy/Nginx) ทำ HTTPS แล้วส่งต่อพอร์ต 8787
 - ตั้ง `COOKIE_SECURE=1` เฉพาะเมื่อเปิดผ่าน HTTPS และ `TRUST_PROXY=1` เมื่อ proxy เป็นของผู้ที่เราควบคุม
-- สำรองฐานข้อมูลด้วย `pnpm run backup` และตั้งเวลารันอัตโนมัติ
+- สำรองฐานข้อมูลด้วย `pnpm run backup` และตั้งเวลารันอัตโนมัติ (ดู `docs/data-entry-ops.md`)
+- กู้คืนด้วย `pnpm run restore -- backups/<ไฟล์>.sqlite` (ตรวจ integrity ก่อนเขียนทับ)
+- อัปเดตข้อมูลรายเดือนด้วย `pnpm run publish` — extract → import → ตรวจจำนวนแถว; ไม่ต้องรีสตาร์ต API
+- `/api/health` คืนรุ่นข้อมูล จำนวนแถว งวด และเวลาเขียนล่าสุด
 - ถ้า `dist/` ไม่มี เซิร์ฟเวอร์จะตอบ 503 พร้อมคำแนะนำ
 
 เส้นทางหลัก: `/api/health`, `/api/meta`, `/api/login`, `/api/logout`, `/api/session`,

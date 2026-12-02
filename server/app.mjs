@@ -534,12 +534,34 @@ function auditLog(db, user) {
   return ok({ events: rows.map((r) => ({ ...r, detail: JSON.parse(r.detail) })) });
 }
 
+function health(db) {
+  const cells = db.prepare('SELECT COUNT(*) AS n FROM cells').get().n;
+  const periods = db.prepare('SELECT COUNT(DISTINCT period) AS n FROM cells').get().n;
+  const metaRow = db.prepare("SELECT value FROM kv WHERE key = 'meta'").get();
+  const meta = metaRow ? JSON.parse(metaRow.value) : null;
+  const lastWrite = db.prepare('SELECT MAX(updated_at) AS at FROM cells').get()?.at ?? null;
+  return {
+    ok: true,
+    version: meta?.dataVersion ?? null,
+    cells,
+    periods,
+    lastWrite,
+    uptimeSec: Math.round(process.uptime()),
+  };
+}
+
 /**
  * ตัวจัดการคำขอหลัก แยกจาก http เพื่อให้ทดสอบได้โดยไม่เปิดพอร์ต
  * @returns {{status: number, body: object}}
  */
 export function handle(db, { method, path, query, headers, body, ip }) {
-  if (method === 'GET' && path === '/api/health') return ok({ ok: true });
+  if (method === 'GET' && path === '/api/health') {
+    try {
+      return ok(health(db));
+    } catch {
+      return fail(503, 'ฐานข้อมูลไม่พร้อมใช้งาน');
+    }
+  }
 
   if (method === 'GET' && path === '/api/meta') {
     const meta = JSON.parse(db.prepare("SELECT value FROM kv WHERE key = 'meta'").get().value);

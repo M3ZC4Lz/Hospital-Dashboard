@@ -4,7 +4,9 @@
 ไม่เขียนฐานข้อมูลเอง — dry-run พิมพ์ JSON ออกมา
 """
 import argparse
+import http.cookiejar
 import json
+import os
 import urllib.request
 from pathlib import Path
 
@@ -19,11 +21,31 @@ FLAG_BY_STATUS = {
 }
 
 
-def fetch_versions(api_base: str, period: str, unit: str) -> dict:
+def login(api_base: str):
+    """เข้าสู่ระบบและคืน opener ที่ถือคุกกี้เซสชัน (API ไม่รับหัวข้อสิทธิ์แล้ว)"""
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    body = json.dumps(
+        {
+            "user": os.environ.get("NURSING_USER", "pilot-data"),
+            "password": os.environ.get("NURSING_PASSWORD", "data-pilot-2569"),
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        f"{api_base.rstrip('/')}/api/login",
+        data=body,
+        headers={"content-type": "application/json"},
+        method="POST",
+    )
+    with opener.open(req):
+        pass
+    return opener
+
+
+def fetch_versions(opener, api_base: str, period: str, unit: str) -> dict:
     """คืน {metric: version} ของเซลล์ที่มีอยู่แล้ว (เซลล์ใหม่จะไม่มีในพจนานุกรม)"""
     url = f"{api_base.rstrip('/')}/api/entries?period={period}&unit={unit}"
-    req = urllib.request.Request(url, headers={"x-pilot-user": "pilot-data"})
-    with urllib.request.urlopen(req) as res:
+    with opener.open(urllib.request.Request(url)) as res:
         body = json.loads(res.read().decode("utf-8"))
     return {row["metric"]: row["version"] for row in body.get("values", [])}
 
@@ -55,10 +77,12 @@ def main() -> None:
         raise SystemExit(f"ไม่พบข้อมูล {args.period} / {args.unit}")
 
     payload = {"period": args.period, "unit": args.unit, "values": values}
+    opener = None
     if args.apply:
         payload["reason"] = args.reason
+        opener = login(args.apply)
         # PUT /api/entries บังคับ version เมื่อเซลล์มีอยู่แล้ว — ดึงค่าล่าสุดมาใส่
-        versions = fetch_versions(args.apply, args.period, args.unit)
+        versions = fetch_versions(opener, args.apply, args.period, args.unit)
         for item in values:
             version = versions.get(item["metric"])
             if version is not None:
@@ -71,18 +95,15 @@ def main() -> None:
     else:
         print(text)
 
-    if args.apply:
+    if args.apply and opener is not None:
         req = urllib.request.Request(
             f"{args.apply.rstrip('/')}/api/entries",
             data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            headers={
-                "content-type": "application/json",
-                "x-pilot-user": "pilot-data",
-            },
+            headers={"content-type": "application/json"},
             method="PUT",
         )
         try:
-            with urllib.request.urlopen(req) as res:
+            with opener.open(req) as res:
                 print(res.read().decode("utf-8"))
         except urllib.error.HTTPError as err:
             print(err.read().decode("utf-8"))

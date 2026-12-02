@@ -75,6 +75,12 @@ function sendStatic(req, res, pathname) {
 const server = createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const path = url.pathname;
+  const started = process.hrtime.bigint();
+  res.on('finish', () => {
+    if (path === '/api/health') return;
+    const ms = Number(process.hrtime.bigint() - started) / 1e6;
+    console.log(`${req.method ?? 'GET'} ${path} ${res.statusCode} ${ms.toFixed(1)}ms`);
+  });
 
   if (!path.startsWith('/api/') && (req.method === 'GET' || req.method === 'HEAD')) {
     sendStatic(req, res, path);
