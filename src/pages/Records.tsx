@@ -5,6 +5,7 @@ import { WorkbookSheetGrid } from '../components/WorkbookSheetGrid';
 import { loadWorkbook } from '../lib/workbook';
 import type { WorkbookData } from '../lib/workbook';
 import { toCsv, downloadCsv } from '../lib/csv';
+import { buildXlsx } from '../lib/xlsx';
 import { formatCell } from '../lib/records';
 import type { RecordRow } from '../lib/records';
 import {
@@ -301,6 +302,27 @@ export default function Records({ role }: Props) {
     }
   };
 
+  const exportXlsx = async () => {
+    setError('');
+    setExportedFile('');
+    try {
+      const data = workbook ?? (await loadWorkbook());
+      const bytes = buildXlsx(data.sheets);
+      const blob = new Blob([bytes.buffer as ArrayBuffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `สถิติรายงานประจำเดือน-${META.dataVersion}.xlsx`;
+      link.click();
+      URL.revokeObjectURL(url);
+      setExportedFile(`${data.sheets.length} ชีต · ${META.dataVersion}`);
+    } catch {
+      setError('ส่งออกไม่สำเร็จ');
+    }
+  };
+
   return (
     <div className="page">
       <div className="page-head">
@@ -316,11 +338,10 @@ export default function Records({ role }: Props) {
           <button
             type="button"
             className="btn"
-            onClick={() => void exportCsv()}
-            disabled={view === 'sheet'}
-            title={view === 'sheet' ? 'มุมมองตามไฟล์ Excel ไม่รองรับการส่งออก CSV — สลับไปมุมมองรายหน่วยหรือรายการข้อมูล' : 'ส่งออกข้อมูลตามตัวกรองเป็นไฟล์ CSV'}
+            onClick={() => void (view === 'sheet' ? exportXlsx() : exportCsv())}
+            title={view === 'sheet' ? 'ดาวน์โหลดทุกชีตตามต้นฉบับเป็นไฟล์ Excel' : 'ส่งออกข้อมูลตามตัวกรองเป็นไฟล์ CSV'}
           >
-            ส่งออก CSV
+            {view === 'sheet' ? 'ส่งออก Excel' : 'ส่งออก CSV'}
           </button>
         </div>
       </div>
