@@ -23,8 +23,15 @@ jobs:
           node-version: '22'
           cache: pnpm
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Install Python data dependencies
+        run: python -m pip install --disable-pip-version-check openpyxl
 
       - name: Type check
         run: pnpm exec tsc --noEmit
@@ -37,6 +44,9 @@ jobs:
 
       - name: API tests (node --test)
         run: pnpm run test:server
+
+      - name: Data tests (Python)
+        run: pnpm run test:data
 
       - name: Build
         run: pnpm exec vite build

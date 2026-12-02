@@ -1439,8 +1439,8 @@ quality = {
     "unparsed": [{"sheet": s, "row": r, "value": str(v)} for s, r, v in unparsed][:50],
 }
 
-(OUT / "dataset.json").write_text(json.dumps(dataset, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-(OUT / "quality.json").write_text(json.dumps(quality, ensure_ascii=False, indent=1), encoding="utf-8")
+(OUT / "dataset.json").write_text(json.dumps(dataset, ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="\n")
+(OUT / "quality.json").write_text(json.dumps(quality, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
 
 print(f"rows={len(rows)} metrics={len(METRICS)} units={len(UNITS)} checks={len(checks)}")
 print("status counts:", status_counts)

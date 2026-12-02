@@ -110,7 +110,8 @@ pnpm exec vite build       # 5) production build
 ```
 
 CI (`.github/workflows/ci.yml`) รันทั้ง 5 ขั้นนี้บน Ubuntu + Node 22 + pnpm 10 ทุกครั้งที่ push และ pull request
-โดยมี `pnpm install --frozen-lockfile` เป็นขั้นเตรียมก่อนหน้า
+โดยมี `pnpm install --frozen-lockfile` เป็นขั้นเตรียมก่อนหน้า และเพิ่มขั้น `pnpm run test:data` (Python 3.12 + `openpyxl`)
+ต่อจากขั้น API tests เพื่อตรวจว่าข้อมูลที่สกัดจาก Excel ตรงกับไฟล์ที่ commit ไว้
 
 ## ข้อมูลและสคริปต์เสริม
 
