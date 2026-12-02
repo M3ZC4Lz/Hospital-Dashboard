@@ -287,13 +287,27 @@ function putEntries(db, user, body) {
       const prev = db
         .prepare('SELECT value, COALESCE(flag, status) AS flag, version FROM cells WHERE period = ? AND unit = ? AND metric = ?')
         .get(period, unit, item.metric);
-      if (item.version !== null && (!prev || prev.version !== item.version)) {
+      if (item.version !== null) {
+        if (!prev || prev.version !== item.version) {
+          stale.push({
+            reason: 'stale',
+            metric: item.metric,
+            expected: item.version,
+            current: prev?.version ?? null,
+            value: prev?.value ?? null,
+            flag: prev?.flag ?? null,
+          });
+          continue;
+        }
+      } else if (prev) {
+        // เซลล์มีอยู่แล้วต้องส่ง version มาเสมอ — ไม่รับการเขียนแบบไม่ตรวจ version
         stale.push({
+          reason: 'version_required',
           metric: item.metric,
-          expected: item.version,
-          current: prev?.version ?? null,
-          value: prev?.value ?? null,
-          flag: prev?.flag ?? null,
+          expected: null,
+          current: prev.version,
+          value: prev.value,
+          flag: prev.flag,
         });
         continue;
       }
@@ -328,9 +342,16 @@ function putEntries(db, user, body) {
     }
     if (stale.length) {
       db.exec('ROLLBACK');
+      const needsVersion = stale.some((item) => item.reason === 'version_required');
       return {
         status: 409,
-        body: { error: 'ข้อมูลถูกแก้ไขโดยผู้ใช้อื่น', conflicts: stale, warnings: [] },
+        body: {
+          error: needsVersion
+            ? 'ต้องระบุ version ของเซลล์ที่มีอยู่แล้ว — โหลดข้อมูลล่าสุดก่อนบันทึก'
+            : 'ข้อมูลถูกแก้ไขโดยผู้ใช้อื่น',
+          conflicts: stale,
+          warnings: [],
+        },
       };
     }
     const current = Number(db.prepare("SELECT value FROM kv WHERE key = 'entriesVersion'").get()?.value ?? 1);

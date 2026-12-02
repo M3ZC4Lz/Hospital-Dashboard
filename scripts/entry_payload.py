@@ -5,6 +5,7 @@
 """
 import argparse
 import json
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +17,15 @@ FLAG_BY_STATUS = {
     "na": "na",
     "awaiting": "no_data",
 }
+
+
+def fetch_versions(api_base: str, period: str, unit: str) -> dict:
+    """คืน {metric: version} ของเซลล์ที่มีอยู่แล้ว (เซลล์ใหม่จะไม่มีในพจนานุกรม)"""
+    url = f"{api_base.rstrip('/')}/api/entries?period={period}&unit={unit}"
+    req = urllib.request.Request(url, headers={"x-pilot-user": "pilot-data"})
+    with urllib.request.urlopen(req) as res:
+        body = json.loads(res.read().decode("utf-8"))
+    return {row["metric"]: row["version"] for row in body.get("values", [])}
 
 
 def main() -> None:
@@ -47,6 +57,12 @@ def main() -> None:
     payload = {"period": args.period, "unit": args.unit, "values": values}
     if args.apply:
         payload["reason"] = args.reason
+        # PUT /api/entries บังคับ version เมื่อเซลล์มีอยู่แล้ว — ดึงค่าล่าสุดมาใส่
+        versions = fetch_versions(args.apply, args.period, args.unit)
+        for item in values:
+            version = versions.get(item["metric"])
+            if version is not None:
+                item["version"] = version
 
     text = json.dumps(payload, ensure_ascii=False, indent=2)
     if args.output:
@@ -56,8 +72,6 @@ def main() -> None:
         print(text)
 
     if args.apply:
-        import urllib.request
-
         req = urllib.request.Request(
             f"{args.apply.rstrip('/')}/api/entries",
             data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),

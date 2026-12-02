@@ -86,6 +86,8 @@ python scripts\entry_payload.py --period 2026-10 --unit W5 --apply http://localh
 ```
 
 - dry-run พิมพ์ JSON; `--apply` ส่งด้วย `pilot-data`
+- `--apply` จะดึง version ล่าสุดจาก `/api/entries` มาใส่ทุกเซลล์ที่มีอยู่แล้ว เพราะ `PUT /api/entries`
+  บังคับ `version` เมื่อเซลล์มีอยู่ (กันการเขียนทับ) — เซลล์ใหม่ส่งโดยไม่มี version ได้
 - ใช้เมื่อต้องการ migrate ค่าเก่าที่ตรวจแล้ว ไม่ใช่การ import Excel สด
 - การ import Excel สดยังต้องผ่าน `scripts/extract.py` ก่อน
 
