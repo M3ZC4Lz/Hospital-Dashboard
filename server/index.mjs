@@ -1,16 +1,86 @@
+import { createReadStream } from 'node:fs';
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import { openDb, seed } from './db.mjs';
 import { handle } from './app.mjs';
+import { resolveStatic } from './static.mjs';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const DB_PATH = process.env.DB_PATH ?? 'server/data/nursing.sqlite';
+const DIST_DIR = process.env.DIST_DIR ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 
 const db = openDb(DB_PATH);
 const result = seed(db);
 console.log(`ฐานข้อมูลพร้อม รุ่น ${result.version} ${result.seeded ? '(นำเข้าใหม่)' : '(ใช้ข้อมูลเดิม)'}`);
+if (result.seeded && process.env.NURSING_PASSWORDS === undefined) {
+  console.warn('คำเตือน: ใช้รหัสผ่านเริ่มต้นสำหรับบัญชีนำร่อง — ตั้ง NURSING_PASSWORDS ก่อนใช้งานจริง');
+}
+
+const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'no-referrer',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  'content-security-policy':
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
+    "font-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; " +
+    "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+};
+
+function clientIp(req) {
+  // อย่าเชื่อ x-forwarded-for จากไคลเอนต์โดยตรง — เปิดเมื่ออยู่หลัง reverse proxy ที่เราคุมเอง
+  if (process.env.TRUST_PROXY === '1') {
+    const forwarded = req.headers['x-forwarded-for'];
+    if (typeof forwarded === 'string' && forwarded.length > 0) return forwarded.split(',')[0].trim();
+  }
+  return req.socket.remoteAddress ?? '';
+}
+
+function sendJson(res, out) {
+  const headers = {
+    ...SECURITY_HEADERS,
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    ...(out.headers ?? {}),
+  };
+  res.writeHead(out.status, headers);
+  res.end(JSON.stringify(out.body));
+}
+
+function sendStatic(req, res, pathname) {
+  const found = resolveStatic(DIST_DIR, pathname);
+  if (found === null) {
+    res.writeHead(503, { ...SECURITY_HEADERS, 'content-type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ error: 'ยังไม่มีไฟล์ build — รัน pnpm build ก่อนเปิดโหมด production' }));
+    return;
+  }
+  if (!found.file) {
+    res.writeHead(found.status, { ...SECURITY_HEADERS, 'content-type': 'text/plain; charset=utf-8' });
+    res.end(found.status === 403 ? 'Forbidden' : 'Not found');
+    return;
+  }
+  res.writeHead(200, {
+    ...SECURITY_HEADERS,
+    'content-type': found.type,
+    'cache-control': found.cache,
+  });
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
+  createReadStream(found.file).pipe(res);
+}
 
 const server = createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
+  const path = url.pathname;
+
+  if (!path.startsWith('/api/') && (req.method === 'GET' || req.method === 'HEAD')) {
+    sendStatic(req, res, path);
+    return;
+  }
+
   let raw = '';
   req.on('data', (chunk) => {
     raw += chunk;
@@ -21,19 +91,19 @@ const server = createServer((req, res) => {
     try {
       body = raw ? JSON.parse(raw) : undefined;
     } catch {
-      res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
+      res.writeHead(400, { ...SECURITY_HEADERS, 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: 'รูปแบบ JSON ไม่ถูกต้อง' }));
       return;
     }
     const out = handle(db, {
       method: req.method ?? 'GET',
-      path: url.pathname,
+      path,
       query: url.searchParams,
       headers: req.headers,
       body,
+      ip: clientIp(req),
     });
-    res.writeHead(out.status, { 'content-type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify(out.body));
+    sendJson(res, out);
   });
 });
 
