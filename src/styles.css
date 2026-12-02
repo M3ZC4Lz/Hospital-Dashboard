@@ -396,6 +396,40 @@ h3 {
   color: var(--muted);
 }
 
+.completeness-table th[scope='row'] {
+  text-align: left;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.completeness-cell {
+  display: inline-block;
+  min-width: 44px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.completeness-cell.complete {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.completeness-cell.partial {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.completeness-cell.empty {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.completeness-empty {
+  color: var(--muted);
+}
+
 
 .main {
   padding: 24px;

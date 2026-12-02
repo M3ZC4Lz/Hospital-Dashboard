@@ -8,8 +8,9 @@ import {
   useConflictRegistry,
 } from '../lib/conflicts';
 import type { Check, DecisionStatus, Registry } from '../lib/conflicts';
-import { META, dateLabel, nf, nowLabel } from '../lib/model';
+import { META, DATA, dateLabel, nf, nowLabel, periodShort } from '../lib/model';
 import type { RoleId } from '../lib/model';
+import { completenessMatrix, latestFilled, recentPeriods } from '../lib/completeness';
 
 const SEVERITY_LABEL: Record<string, string> = {
   high: 'ต้องยืนยันก่อนเผยแพร่',
@@ -299,6 +300,31 @@ export default function Quality({
     };
   }, [registry]);
 
+  const periods = useMemo(() => recentPeriods(META.coverageEnd, 10), []);
+  const matrix = useMemo(
+    () =>
+      completenessMatrix(
+        DATA.rows,
+        DATA.units.map((u) => u.id),
+        periods,
+        Object.fromEntries(DATA.units.filter((u) => u.startsAt).map((u) => [u.id, u.startsAt!])),
+      ),
+    [periods],
+  );
+  const unitRows = useMemo(() => {
+    const index = new Map(matrix.map((cell) => [`${cell.unit}|${cell.period}`, cell]));
+    return DATA.units.map((unit) => {
+      const cells = periods.map((period) => index.get(`${unit.id}|${period}`)!);
+      return {
+        unit,
+        cells,
+        latest: latestFilled(matrix, unit.id),
+        pending: cells.reduce((sum, cell) => sum + cell.pending, 0),
+      };
+    });
+  }, [matrix, periods]);
+  const notReporting = unitRows.filter((row) => row.latest !== META.coverageEnd);
+
   return (
     <div className="page">
       <div className="print-head">
@@ -367,6 +393,69 @@ export default function Quality({
       <p className="caption">
         ผลการยืนยันถูกบันทึกบนเซิร์ฟเวอร์พร้อมชื่อผู้ยืนยันและบันทึกเหตุการณ์ · เมื่อใช้ไฟล์สำรองจะเก็บชั่วคราวในเบราว์เซอร์เครื่องนี้
       </p>
+
+      <section className="card">
+        <div className="card-head">
+          <div>
+            <h2>ความครบถ้วนรายหน่วย–เดือน</h2>
+            <p>
+              ตัวเลขคือช่องที่มีค่าหรือระบุว่าไม่มีข้อมูล ÷ ตัวชี้วัดที่หน่วยนั้นรายงาน · ช่องเทาคือ “ไม่เกี่ยวข้อง”
+            </p>
+          </div>
+          <span className="pill strong">10 งวดล่าสุด</span>
+        </div>
+        {notReporting.length ? (
+          <div className="notice warn">
+            <strong>{notReporting.length} หน่วยงานยังไม่มีข้อมูลงวด {periodShort(META.coverageEnd)}</strong>
+            <span>{notReporting.map((row) => row.unit.short).join(' · ')}</span>
+          </div>
+        ) : (
+          <div className="notice success">
+            <strong>ทุกหน่วยงานส่งข้อมูลงวด {periodShort(META.coverageEnd)} แล้ว</strong>
+            <span>ยังควรตรวจช่องที่ขาดรายตัวชี้วัดด้านล่าง</span>
+          </div>
+        )}
+        <div className="table-scroll">
+          <table className="data compact completeness-table">
+            <thead>
+              <tr>
+                <th scope="col">หน่วยงาน</th>
+                {periods.map((period) => (
+                  <th scope="col" key={period} className="right">{periodShort(period)}</th>
+                ))}
+                <th scope="col" className="right">ล่าสุด</th>
+              </tr>
+            </thead>
+            <tbody>
+              {unitRows.map((row) => (
+                <tr key={row.unit.id}>
+                  <th scope="row">{row.unit.short}</th>
+                  {row.cells.map((cell) => (
+                    <td key={cell.period} className="right">
+                      {cell.state === 'not_open' ? (
+                        <span className="completeness-empty" title="ยังไม่เปิดบริการในงวดนี้">—</span>
+                      ) : cell.expected === 0 ? (
+                        <span className="completeness-empty" title="ไม่มีตัวชี้วัดที่หน่วยนี้รายงาน">—</span>
+                      ) : (
+                        <span
+                          className={`completeness-cell ${cell.state}`}
+                          title={`${cell.filled} จาก ${cell.expected} ตัวชี้วัด · ขาด ${cell.pending}`}
+                        >
+                          {cell.filled}/{cell.expected}
+                        </span>
+                      )}
+                    </td>
+                  ))}
+                  <td className="right">{row.latest ? periodShort(row.latest) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="caption">
+          “ขาด” หมายถึงยังไม่มีแถวข้อมูลหรือสถานะรอส่ง ไม่ใช่ค่าศูนย์ · ตัวชี้วัดที่หน่วยระบุว่า “ไม่เกี่ยวข้อง” ไม่ถูกนับว่าขาด
+        </p>
+      </section>
 
       <section className="card">
         <div className="card-head">

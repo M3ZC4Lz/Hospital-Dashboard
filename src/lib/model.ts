@@ -26,6 +26,7 @@ export interface UnitInfo {
   short: string;
   group: string;
   sourceSheet: string;
+  startsAt?: string;
   note: string;
 }
 
