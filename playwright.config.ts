@@ -26,7 +26,7 @@ export default defineConfig({
     {
       command: 'node server/index.mjs',
       url: `${API_URL}/api/health`,
-      env: { PORT: String(API_PORT), DB_PATH: ':memory:' },
+      env: { PORT: String(API_PORT), DB_PATH: ':memory:', LOGIN_RATE_LIMIT: '100' },
       reuseExistingServer: false,
       timeout: 60_000,
     },

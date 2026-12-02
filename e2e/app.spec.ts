@@ -88,6 +88,26 @@ test('บันทึกข้อมูลรายเดือนแล้ว�
   await expect(page.getByLabel('รับใหม่', { exact: true })).toHaveValue('98');
 });
 
+test('หน้าหลัก หน้ากรอกข้อมูล และรายงานไม่ล้นแนวนอนบนมือถือ', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+
+  for (const url of ['/?page=dashboard', '/?page=entry&period=2026-11&unit=W5', '/?page=report']) {
+    await page.goto(url);
+    await page.waitForLoadState('networkidle');
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, url).toBeLessThanOrEqual(1);
+  }
+
+  await page.goto('/?page=entry&period=2026-11&unit=W5');
+  const save = page.getByRole('button', { name: /บันทึกและเผยแพร่|ยืนยันและบันทึก/ });
+  await expect(save).toBeVisible();
+  const box = await save.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(36);
+});
+
 test('รายงานสรุปและตารางข้อมูลไม่มี accessibility violation ระดับ critical', async ({ page }) => {
   await login(page, 'pilot-data');
 
