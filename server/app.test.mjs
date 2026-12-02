@@ -1,0 +1,94 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb, seed } from './db.mjs';
+import { handle } from './app.mjs';
+
+function setup() {
+  const db = openDb(':memory:');
+  seed(db);
+  return db;
+}
+
+const as = (user) => ({ 'x-pilot-user': user });
+const get = (db, user, path, search = '') =>
+  handle(db, { method: 'GET', path, query: new URLSearchParams(search), headers: as(user), body: undefined });
+
+test('ตอบ 401 เมื่อไม่มีผู้ใช้', () => {
+  const db = setup();
+  const r = handle(db, { method: 'GET', path: '/api/units', query: new URLSearchParams(), headers: {}, body: undefined });
+  assert.equal(r.status, 401);
+});
+
+test('เมตาดาต้าเปิดได้โดยไม่ต้องเข้าสู่ระบบ', () => {
+  const db = setup();
+  const r = handle(db, { method: 'GET', path: '/api/meta', query: new URLSearchParams(), headers: {}, body: undefined });
+  assert.equal(r.status, 200);
+  assert.ok(r.body.meta.dataVersion);
+});
+
+test('พยาบาลไม่เห็นตัวชี้วัดหมวดคุณภาพ และ API ปฏิเสธการเรียกตรง', () => {
+  const db = setup();
+  const list = get(db, 'pilot-nurse', '/api/metrics').body.metrics;
+  assert.ok(list.every((m) => m.category !== 'quality'));
+  const direct = get(db, 'pilot-nurse', '/api/cells', 'unit=ICU&metric=icu_ir');
+  assert.equal(direct.status, 403);
+});
+
+test('ผู้รับผิดชอบข้อมูลเห็นหมวดคุณภาพ', () => {
+  const db = setup();
+  const r = get(db, 'pilot-data', '/api/cells', 'unit=ICU&metric=icu_ir');
+  assert.equal(r.status, 200);
+});
+
+test('ความขัดแย้งระดับข้อมูลไม่ซ่อนค่าแล้ว', () => {
+  const db = setup();
+  const r = get(db, 'pilot-data', '/api/cells', 'unit=W4&metric=w4_patients&from=2026-09&to=2026-09');
+  assert.notEqual(r.body.cells[0].value, null);
+  assert.notEqual(r.body.cells[0].status, 'check');
+});
+
+test('ยืนยันความขัดแย้งแล้วค่าแสดงได้ และมีบันทึกเหตุการณ์', () => {
+  const db = setup();
+  const key = db.prepare("SELECT key FROM conflicts WHERE check_id = 'ward4-conflict' LIMIT 1").get().key;
+  const put = handle(db, {
+    method: 'PUT',
+    path: `/api/conflicts/${key}/decision`,
+    query: new URLSearchParams(),
+    headers: as(`pilot-data`),
+    body: { status: 'primary', reason: 'ตรวจกับต้นฉบับแล้ว' },
+  });
+  assert.equal(put.status, 200);
+  const cell = get(db, 'pilot-data', '/api/cells', 'unit=W4&metric=w4_patients&from=2026-09&to=2026-09');
+  assert.notEqual(cell.body.cells[0].value, null);
+  const log = get(db, 'pilot-data', '/api/audit');
+  assert.equal(log.body.events[0].action, 'conflict.decide');
+});
+
+test('ผู้ที่ไม่ใช่ data ยืนยันความขัดแย้งไม่ได้ และเหตุผลต้องไม่ว่าง', () => {
+  const db = setup();
+  const key = db.prepare('SELECT key FROM conflicts LIMIT 1').get().key;
+  const denied = handle(db, {
+    method: 'PUT',
+    path: `/api/conflicts/${key}/decision`,
+    query: new URLSearchParams(),
+    headers: as('pilot-exec'),
+    body: { status: 'primary', reason: 'x' },
+  });
+  assert.equal(denied.status, 403);
+  const empty = handle(db, {
+    method: 'PUT',
+    path: `/api/conflicts/${key}/decision`,
+    query: new URLSearchParams(),
+    headers: as('pilot-data'),
+    body: { status: 'primary', reason: '  ' },
+  });
+  assert.equal(empty.status, 400);
+});
+
+test('นำเข้าข้อมูลซ้ำไม่เพิ่มแถว', () => {
+  const db = setup();
+  const before = db.prepare('SELECT COUNT(*) AS n FROM cells').get().n;
+  const again = seed(db);
+  assert.equal(again.seeded, false);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM cells').get().n, before);
+});

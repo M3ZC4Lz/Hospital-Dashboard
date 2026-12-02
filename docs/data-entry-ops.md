@@ -1,0 +1,111 @@
+# Data Entry — Operations
+
+## เริ่มระบบ
+
+```powershell
+node server/index.mjs        # API + SQLite ที่ server/data/nursing.sqlite
+node node_modules\vite\bin\vite.js --port 5184
+```
+
+เปิด `http://localhost:5184/?page=entry`
+
+ถ้า API ไม่ทำงาน เว็บยังเปิดได้จาก `src/data/dataset.json` แต่หน้า entry เป็น read-only และ topbar แสดง “โหมดไฟล์”.
+
+## การไหลของข้อมูล
+
+1. หน่วยงานเลือกงวด + หน่วยงาน
+2. กรอกค่า หรือเลือก ไม่มีข้อมูล / ไม่เกี่ยวข้อง
+3. กด “บันทึกและเผยแพร่”
+4. ค่าเขียนลง `cells` (`origin='web'`) และขึ้นแดชบอร์ดทันที
+5. ทุกครั้งถูกบันทึกใน `entry_history`
+
+ไม่มีขั้นอนุมัติ. คำเตือน (ค่าเปลี่ยน >50%, 0 หลังเดือนก่อนมีค่า) ต้องกดยืนยันอีกครั้ง.
+
+## สิทธิ์
+
+| role | แก้ไข | ช่วงงวด |
+|---|---|---|
+| nurse | หน่วยที่ผูกใน `unit_members` | ปัจจุบัน + 1 งวดก่อน |
+| data | ทุกหน่วย | ทุกงวดที่ไม่ใช่อนาคต |
+| exec | อ่าน | — |
+
+งวดอนาคตบล็อกทุก role. งวดที่ล็อก: nurse แก้ไม่ได้; data แก้ได้แต่ต้องใส่เหตุผล.
+
+## ล็อกงวด
+
+- หน้า “ภาพรวมการกรอก” → ปุ่ม “ล็อกงวด” (เฉพาะ data)
+- API: `POST /api/periods/YYYY-MM/lock` หรือ `/unlock`
+- ควรล็อกหลังตรวจเดือนนั้นเสร็จ เพื่อกันแก้เงียบ
+
+## สำรองข้อมูล
+
+```powershell
+Copy-Item server\data\nursing.sqlite "backup\nursing-$(Get-Date -Format yyyyMMdd).sqlite"
+```
+
+สำรองทั้งไฟล์รวม `-wal`/`-shm` หรือหยุด server ก่อนคัดลอก.
+
+## นำเข้าข้อมูลทั้งหมดจาก Excel
+
+เมื่อไฟล์ Excel เปลี่ยน:
+
+```powershell
+# 1) วางไฟล์ชื่อ สถิติรายงานประจำเดือนฝ่ายการปี2569.xlsx ที่ root โปรเจกต์
+python scripts\extract.py          # เขียน src/data/dataset.json + quality.json
+node scripts\import_all.mjs       # reseed SQLite; เก็บแถวที่กรอกเว็บไว้
+# 2) restart server
+node server/index.mjs
+```
+
+`import_all.mjs` ลบเฉพาะแถว `origin='seed'` แล้วนำเข้าใหม่ทั้งหมด; แถว `origin='web'` ไม่ถูกลบ.
+
+## นำเข้าค่าจากชุดข้อมูลเดิม
+
+สคริปต์สร้าง payload จาก `dataset.json` ที่สกัดจาก Excel แล้ว:```powershell
+python scripts\entry_payload.py --period 2026-10 --unit W5
+python scripts\entry_payload.py --period 2026-10 --unit W5 --apply http://localhost:8787
+```
+
+- dry-run พิมพ์ JSON; `--apply` ส่งด้วย `pilot-data`
+- ใช้เมื่อต้องการ migrate ค่าเก่าที่ตรวจแล้ว ไม่ใช่การ import Excel สด
+- การ import Excel สดยังต้องผ่าน `scripts/extract.py` ก่อน
+
+## ตรวจสอบ
+
+```powershell
+node --test server/
+node node_modules\vitest\vitest.mjs run
+node node_modules\typescript\bin\tsc --noEmit
+node node_modules\eslint\bin\eslint.js .
+node node_modules\vite\bin\vite.js build --outDir "$env:TEMP\hd-build" --emptyOutDir
+```
+
+## ข้อจำกัดที่รู้
+
+- ใช้ pilot header (`x-pilot-user`) ยังไม่มี SSO
+- `/api/dataset` ส่งข้อมูลทั้งหมดให้ผู้ใช้ที่ล็อกอิน (เท่าระดับเดียวกับ JSON ที่ฝังใน bundle)
+- decision ของ conflict ที่สร้างจากเว็บถูก hydrate ให้ client เมื่อโหลด dataset
+- ข้อมูล พ.ย.–ธ.ค. 2569 จะมีเมื่อมีคนกรอก; ตัวเลือกงวดขยายอัตโนมัติ
+
+## หน้าตารางข้อมูล
+
+`http://localhost:5184/?page=records`
+
+- **รายหน่วย** — matrix ตัวชี้วัด × เดือน, เลือกหน่วย/ช่วงเดือน/แหล่งข้อมูล
+- **รายการข้อมูล** — ตาราง records พร้อม pagination, กรองหน่วย/ตัวชี้วัด/สถานะ/แหล่ง
+- คลิกค่า → รายละเอียด + ประวัติ + ปุ่ม “ไปแก้ไข” (เปิดหน้ากรอกพร้อม period/unit)
+- “ส่งออก CSV” ใช้ตัวกรองเดียวกัน; ไฟล์เป็น UTF-8 BOM เปิด Excel ได้
+- ค่า Excel ที่ยังติด conflict แสดง “รอตรวจ”; ค่าที่กรอกเว็บแสดงปกติ
+
+## ตามไฟล์ Excel (ค่าดิบ)
+
+แท็บ “ตามไฟล์ Excel” ในหน้า `?page=records` แสดงทุกชีตตามตำแหน่งเดิม (แถว/คอลัมน์/merged)
+โดยอ่านจาก `public/data/workbook.json`.
+
+```powershell
+python scripts\dump_workbook.py   # รันใหม่เมื่อไฟล์ Excel เปลี่ยน
+```
+
+ค่าที่แสดงเป็นค่าดิบจากไฟล์ (เช่น 0.925) อาจต่างจากค่าที่ปรับหน่วยแล้วใน Dataset (92.5).
+
+

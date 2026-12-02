@@ -1,0 +1,704 @@
+import { Fragment, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { Status } from '../lib/model';
+import { niceCeil, nf, periodShort } from '../lib/model';
+
+/**
+ * Roving tabindex: ทั้งกลุ่มมี tab stop เดียว และเลื่อนด้วยปุ่มลูกศร
+ * ลดจำนวน tab stops ของกราฟที่มีหลายจุด/หลายช่อง
+ */
+function useRovingFocus(count: number) {
+  const [rawActive, setRawActive] = useState(0);
+  const ref = useRef<HTMLDivElement>(null);
+  const active = count > 0 ? Math.min(rawActive, count - 1) : 0;
+
+  const move = (next: number) => {
+    if (!count) return;
+    const target = Math.max(0, Math.min(count - 1, next));
+    setRawActive(target);
+    ref.current?.querySelectorAll<HTMLElement>('[data-roving]')[target]?.focus();
+  };
+
+  const onKeyDown = (e: ReactKeyboardEvent, index: number, cols = 1) => {
+    const next: number | undefined = {
+      ArrowLeft: index - 1,
+      ArrowRight: index + 1,
+      ArrowUp: index - cols,
+      ArrowDown: index + cols,
+      Home: 0,
+      End: count - 1,
+    }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    if (e.key !== 'Home' && e.key !== 'End' && (next < 0 || next >= count)) return;
+    move(next);
+  };
+
+  return { ref, active, setActive: setRawActive, onKeyDown, move };
+}
+
+export interface TrendPoint {
+  period: string;
+  value: number | null;
+  status: Status;
+}
+
+export interface TrendSeries {
+  label: string;
+  points: TrendPoint[];
+  dashed?: boolean;
+  color?: string;
+}
+
+interface TrendChartProps {
+  series: TrendSeries[];
+  periods: string[];
+  selected?: string | null;
+  onSelect?: (period: string) => void;
+  formatValue?: (v: number) => string;
+  label: string;
+  area?: boolean;
+}
+
+export function TrendChart({ series, periods, selected, onSelect, formatValue, label, area }: TrendChartProps) {
+  const W = 880;
+  const H = 330;
+  const padL = 74;
+  const padR = 26;
+  const padT = 22;
+  const padB = 46;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const values = series.flatMap((s) => s.points.map((p) => p.value)).filter((v): v is number => v !== null);
+  const max = niceCeil(values.length ? Math.max(...values) : 1);
+  const step = periods.length > 1 ? plotW / (periods.length - 1) : 0;
+  const x = (i: number) => (periods.length > 1 ? padL + i * step : padL + plotW / 2);
+  const y = (v: number) => padT + plotH - (v / max) * plotH;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => t * max);
+  const fmt = formatValue ?? ((v: number) => nf(v));
+  const primary = series[0];
+  const gaps = periods
+    .map((_, i) => (primary && primary.points[i] && primary.points[i].value === null ? i : -1))
+    .filter((i) => i >= 0);
+  const selectableIndices = primary
+    ? primary.points.map((p, i) => (p.value !== null ? i : -1)).filter((i) => i >= 0)
+    : [];
+  const roving = useRovingFocus(onSelect ? selectableIndices.length : 0);
+
+  return (
+    <div className="trend-wrap" ref={roving.ref}>
+      <svg className="trend" viewBox={`0 0 ${W} ${H}`} role={onSelect ? 'group' : 'img'} aria-label={label} preserveAspectRatio="xMidYMid meet">
+        <title>{label}</title>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} className="grid" />
+            <text x={padL - 12} y={y(t) + 4} className="axis-label" textAnchor="end">
+              {fmt(Math.round(t))}
+            </text>
+          </g>
+        ))}
+        {periods.map((p, i) => {
+          const labelEvery = Math.max(1, Math.ceil(periods.length / 12));
+          if (i % labelEvery !== 0 && i !== periods.length - 1 && selected !== p) return null;
+          return (
+            <text
+              key={p}
+              x={x(i)}
+              y={H - 16}
+              className="axis-label"
+              textAnchor="middle"
+              style={{ fontWeight: selected === p ? 700 : 400 }}
+            >
+              {periodShort(p)}
+            </text>
+          );
+        })}
+        {gaps.map((i) => (
+          <rect
+            key={`gap-${periods[i]}`}
+            className="gap-band"
+            x={x(i) - (step || plotW) / 2}
+            y={padT}
+            width={step || plotW}
+            height={plotH}
+          />
+        ))}
+        {series.map((s, si) => {
+          const color = s.color ?? (si === 0 ? '#0f766e' : '#cbd5e1');
+          let d = '';
+          let started = false;
+          s.points.forEach((pt, i) => {
+            if (pt.value === null) {
+              started = false;
+              return;
+            }
+            d += `${started ? 'L' : 'M'}${x(i)},${y(pt.value)} `;
+            started = true;
+          });
+          const pts = s.points.flatMap((pt, i) => (pt.value === null ? [] : [[x(i), y(pt.value)]]));
+          const areaD = pts.length
+            ? `M${pts[0][0]},${y(0)} ${pts.map((p) => `L${p[0]},${p[1]}`).join(' ')} L${pts[pts.length - 1][0]},${y(0)} Z`
+            : '';
+          return (
+            <g key={s.label}>
+              {area && si === 0 && areaD ? <path d={areaD} fill={color} opacity={0.15} stroke="none" /> : null}
+              <path
+                d={d}
+                fill="none"
+                stroke={color}
+                strokeWidth={si === 0 ? 2.6 : 1.8}
+                strokeDasharray={s.dashed ? '7 6' : undefined}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              {s.points.map((pt, i) => {
+                if (pt.value === null) return null;
+                const rovingPos = selectableIndices.indexOf(i);
+                return (
+                  <g key={pt.period}>
+                    <circle cx={x(i)} cy={y(pt.value)} r={si === 0 ? 4 : 3} fill="#fff" stroke={color} strokeWidth={2} />
+                    {onSelect && si === 0 ? (
+                      <circle
+                        cx={x(i)}
+                        cy={y(pt.value)}
+                        r={12}
+                        fill="transparent"
+                        tabIndex={roving.active === rovingPos ? 0 : -1}
+                        data-roving
+                        role="button"
+                        aria-label={`${periodShort(pt.period)} ${fmt(pt.value)}`}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => {
+                          roving.setActive(rovingPos);
+                          onSelect(pt.period);
+                        }}
+                        onFocus={() => roving.setActive(rovingPos)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onSelect(pt.period);
+                            return;
+                          }
+                          roving.onKeyDown(e, rovingPos);
+                        }}
+                      />
+                    ) : null}
+                    {selected === pt.period && si === 0 ? (
+                      <circle cx={x(i)} cy={y(pt.value)} r={9} fill="none" stroke={color} strokeWidth={1.5} opacity={0.55} />
+                    ) : null}
+                  </g>
+                );
+              })}
+            </g>
+          );
+        })}
+        <line x1={padL} x2={W - padR} y1={y(0)} y2={y(0)} className="axis" />
+      </svg>
+      {gaps.length ? <p className="caption gap-note">แถบเทา = งวดที่ยังไม่มีข้อมูล (ไม่ใช่ศูนย์)</p> : null}
+    </div>
+  );
+}
+
+export interface BarItem {
+  id: string;
+  label: string;
+  value: number;
+  sublabel?: string;
+}
+
+export function BarChart({
+  items,
+  selected,
+  onSelect,
+  formatValue,
+  label,
+}: {
+  items: BarItem[];
+  selected?: string | null;
+  onSelect: (id: string) => void;
+  formatValue: (v: number) => string;
+  label: string;
+}) {
+  const max = Math.max(1, ...items.map((i) => i.value));
+  return (
+    <div className="bars" role="group" aria-label={label}>
+      {items.map((item) => (
+        <button
+          type="button"
+          key={item.id}
+          className={`bar-row${selected === item.id ? ' selected' : ''}`}
+          onClick={() => onSelect(item.id)}
+          aria-pressed={selected === item.id}
+        >
+          <span className="bar-label">
+            {item.label}
+            {item.sublabel ? <em>{item.sublabel}</em> : null}
+          </span>
+          <span className="bar-track">
+            <span className="bar-fill" style={{ width: `${Math.max((item.value / max) * 100, item.value > 0 ? 2 : 0)}%` }} />
+          </span>
+          <span className="bar-value">{formatValue(item.value)}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export interface GroupedSeries {
+  label: string;
+  color: string;
+  points: (number | null)[];
+}
+
+/** กราฟแท่งแนวตั้งแบบกลุ่ม ใช้เปรียบเทียบหลายชุดข้อมูลในแต่ละหมวด */
+export function GroupedBarChart({
+  categories,
+  categoryLabel,
+  series,
+  selected,
+  onSelect,
+  formatValue,
+  label,
+}: {
+  categories: string[];
+  categoryLabel: (id: string) => string;
+  series: GroupedSeries[];
+  selected?: string | null;
+  onSelect?: (id: string) => void;
+  formatValue: (v: number) => string;
+  label: string;
+}) {
+  const W = 880;
+  const H = 320;
+  const padL = 74;
+  const padR = 22;
+  const padT = 18;
+  const padB = 50;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const values = series.flatMap((s) => s.points).filter((v): v is number => v !== null);
+  const max = niceCeil(values.length ? Math.max(...values) : 1);
+  const y = (v: number) => padT + plotH - (v / max) * plotH;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => t * max);
+  const groupW = plotW / Math.max(categories.length, 1);
+  const gap = 3;
+  const barW = Math.max(3, Math.min(24, (groupW * 0.68 - gap * (series.length - 1)) / series.length));
+  const clusterW = series.length * barW + gap * (series.length - 1);
+  const fmt = formatValue;
+  const roving = useRovingFocus(onSelect ? categories.length : 0);
+
+  return (
+    <div className="grouped-wrap" ref={roving.ref}>
+      <svg className="grouped" viewBox={`0 0 ${W} ${H}`} role={onSelect ? 'group' : 'img'} aria-label={label} preserveAspectRatio="xMidYMid meet">
+        <title>{label}</title>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} className="grid" />
+            <text x={padL - 12} y={y(t) + 4} className="axis-label" textAnchor="end">{fmt(Math.round(t))}</text>
+          </g>
+        ))}
+        {categories.map((c, i) => {
+          const gx = padL + i * groupW;
+          return (
+            <g key={c}>
+              {selected === c ? <rect x={gx + 1} y={padT} width={groupW - 2} height={plotH} fill="#eef5fd" rx={4} /> : null}
+              {series.map((s, si) => {
+                const v = s.points[i];
+                if (v === null) return null;
+                const bx = gx + (groupW - clusterW) / 2 + si * (barW + gap);
+                const by = y(v);
+                return (
+                  <rect
+                    key={s.label}
+                    x={bx}
+                    y={by}
+                    width={barW}
+                    height={Math.max(padT + plotH - by, 0)}
+                    fill={s.color}
+                    rx={2}
+                  >
+                    <title>{`${categoryLabel(c)} · ${s.label}: ${fmt(v)}`}</title>
+                  </rect>
+                );
+              })}
+              <text x={gx + groupW / 2} y={H - 16} className="axis-label" textAnchor="middle">{categoryLabel(c)}</text>
+              {onSelect ? (
+                <rect
+                  x={gx}
+                  y={padT}
+                  width={groupW}
+                  height={plotH}
+                  fill="transparent"
+                  tabIndex={roving.active === i ? 0 : -1}
+                  data-roving
+                  role="button"
+                  aria-label={`เปิด ${categoryLabel(c)}`}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => {
+                    roving.setActive(i);
+                    onSelect(c);
+                  }}
+                  onFocus={() => roving.setActive(i)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelect(c);
+                      return;
+                    }
+                    roving.onKeyDown(e, i);
+                  }}
+                />
+              ) : null}
+            </g>
+          );
+        })}
+        <line x1={padL} x2={W - padR} y1={y(0)} y2={y(0)} className="axis" />
+      </svg>
+      <div className="bar-legend">
+        {series.map((s) => (
+          <span key={s.label}><i style={{ background: s.color }} />{s.label}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export interface StackSeries {
+  label: string;
+  color: string;
+  points: (number | null)[];
+}
+
+/** กราฟแท่งแนวตั้งแบบซ้อน ใช้ดูองค์ประกอบรวมในแต่ละช่วง */
+export function StackedBarChart({
+  categories,
+  categoryLabel,
+  series,
+  selected,
+  onSelect,
+  formatValue,
+  label,
+}: {
+  categories: string[];
+  categoryLabel: (id: string) => string;
+  series: StackSeries[];
+  selected?: string | null;
+  onSelect?: (id: string) => void;
+  formatValue: (v: number) => string;
+  label: string;
+}) {
+  const W = 880;
+  const H = 320;
+  const padL = 74;
+  const padR = 22;
+  const padT = 18;
+  const padB = 50;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const totals = categories.map((_, i) => series.reduce((a, s) => a + (s.points[i] ?? 0), 0));
+  const emptyColumns = categories.map((_, i) => series.every((s) => s.points[i] === null));
+  const max = niceCeil(Math.max(1, ...totals));
+  const y = (v: number) => padT + plotH - (v / max) * plotH;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => t * max);
+  const groupW = plotW / Math.max(categories.length, 1);
+  const barW = Math.max(6, Math.min(34, groupW * 0.52));
+  const fmt = formatValue;
+  const roving = useRovingFocus(onSelect ? categories.length : 0);
+
+  return (
+    <div className="stacked-wrap" ref={roving.ref}>
+      <svg className="stacked" viewBox={`0 0 ${W} ${H}`} role={onSelect ? 'group' : 'img'} aria-label={label} preserveAspectRatio="xMidYMid meet">
+        <title>{label}</title>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} className="grid" />
+            <text x={padL - 12} y={y(t) + 4} className="axis-label" textAnchor="end">{fmt(Math.round(t))}</text>
+          </g>
+        ))}
+        {categories.map((c, i) => {
+          const gx = padL + i * groupW;
+          const bx = gx + (groupW - barW) / 2;
+          let acc = 0;
+          return (
+            <g key={c}>
+              {emptyColumns[i] ? (
+                <rect className="gap-band" x={gx + 1} y={padT} width={Math.max(groupW - 2, 2)} height={plotH} rx={3} />
+              ) : null}
+              {selected === c ? <rect x={gx + 1} y={padT} width={groupW - 2} height={plotH} fill="#eef5fd" rx={4} /> : null}
+              {series.map((s) => {
+                const v = s.points[i];
+                if (v === null || v <= 0) return null;
+                const base = acc;
+                acc += v;
+                const top = y(acc);
+                const height = y(base) - top;
+                return (
+                  <rect key={s.label} x={bx} y={top} width={barW} height={Math.max(height, 0)} fill={s.color} rx={1.5}>
+                    <title>{`${categoryLabel(c)} · ${s.label}: ${fmt(v)}`}</title>
+                  </rect>
+                );
+              })}
+              <text x={gx + groupW / 2} y={H - 16} className="axis-label" textAnchor="middle">{categoryLabel(c)}</text>
+              {onSelect ? (
+                <rect
+                  x={gx}
+                  y={padT}
+                  width={groupW}
+                  height={plotH}
+                  fill="transparent"
+                  tabIndex={roving.active === i ? 0 : -1}
+                  data-roving
+                  role="button"
+                  aria-label={`เปิด ${categoryLabel(c)}`}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => {
+                    roving.setActive(i);
+                    onSelect(c);
+                  }}
+                  onFocus={() => roving.setActive(i)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelect(c);
+                      return;
+                    }
+                    roving.onKeyDown(e, i);
+                  }}
+                />
+              ) : null}
+            </g>
+          );
+        })}
+        <line x1={padL} x2={W - padR} y1={y(0)} y2={y(0)} className="axis" />
+      </svg>
+      <div className="bar-legend">
+        {series.map((s) => (
+          <span key={s.label}><i style={{ background: s.color }} />{s.label}</span>
+        ))}
+        {emptyColumns.some(Boolean) ? <span className="legend-note">แถบเทา = เดือนที่ไม่มีข้อมูล</span> : null}
+      </div>
+    </div>
+  );
+}
+
+export interface GaugeItem {
+  id: string;
+  label: string;
+  value: number | null;
+  note?: string;
+  color?: string;
+  onClick?: () => void;
+}
+
+/** มาตรวัดอัตรา 0–100% */
+export function GaugeChart({ items, label }: { items: GaugeItem[]; label: string }) {
+  const R = 48;
+  const C = 2 * Math.PI * R;
+  return (
+    <div className="gauge-grid" role="group" aria-label={label}>
+      {items.map((item) => {
+        const pct = item.value === null ? 0 : Math.max(0, Math.min(100, item.value));
+        const color = item.color ?? '#0f766e';
+        const content = (
+          <>
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle cx="60" cy="60" r={R} fill="none" stroke="#e7eef9" strokeWidth="11" />
+              <circle
+                cx="60"
+                cy="60"
+                r={R}
+                fill="none"
+                stroke={color}
+                strokeWidth="11"
+                strokeLinecap="round"
+                strokeDasharray={`${(pct / 100) * C} ${C}`}
+                transform="rotate(-90 60 60)"
+              />
+              <text x="60" y="57" textAnchor="middle" className="gauge-value">
+                {item.value === null ? '—' : `${nf(item.value, 1)}`}
+              </text>
+              <text x="60" y="74" textAnchor="middle" className="gauge-sub">{item.value === null ? '' : '%'}</text>
+            </svg>
+            <b>{item.label}</b>
+            {item.note ? <em>{item.note}</em> : null}
+          </>
+        );
+        return item.onClick ? (
+          <button type="button" key={item.id} className="gauge" title={`${item.label} · เปิดตารางข้อมูล`} onClick={item.onClick}>
+            {content}
+          </button>
+        ) : (
+          <div key={item.id} className="gauge">{content}</div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** ตารางความหนาแน่น (heatmap) สำหรับค่าหลายมิติ */
+export function Heatmap({
+  rows,
+  columns,
+  valueFor,
+  onSelect,
+  formatValue,
+  label,
+  color = '#0f766e',
+}: {
+  rows: { id: string; label: string }[];
+  columns: { id: string; label: string }[];
+  valueFor: (rowId: string, columnId: string) => number | null;
+  onSelect?: (rowId: string, columnId: string) => void;
+  formatValue: (v: number) => string;
+  label: string;
+  color?: string;
+}) {
+  // เก็บค่าไว้รอบเดียว แล้วใช้ทั้งคำนวณสี ตำแหน่ง roving และตรวจช่องว่าง
+  const filled = rows.flatMap((r) =>
+    columns.flatMap((c) => {
+      const v = valueFor(r.id, c.id);
+      return v === null ? [] : [{ r, c, v }];
+    }),
+  );
+  const max = Math.max(1, ...filled.map((cell) => cell.v));
+  const valueAt = new Map<string, number>(
+    filled.map((cell): [string, number] => [`${cell.r.id}|${cell.c.id}`, cell.v]),
+  );
+  const posOf = new Map<string, number>(
+    filled.map((cell, i): [string, number] => [`${cell.r.id}|${cell.c.id}`, i]),
+  );
+  const rowIdx = new Map(rows.map((r, i) => [r.id, i] as const));
+  const colIdx = new Map(columns.map((c, i) => [c.id, i] as const));
+  const roving = useRovingFocus(onSelect ? filled.length : 0);
+
+  // ขึ้น/ลง = ไปแถวถัดไปที่มีข้อมูล แล้วเลือกคอลัมน์ที่ใกล้เดิมที่สุด
+  const onCellKey = (e: ReactKeyboardEvent, rowId: string, colId: string, pos: number) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') {
+      roving.onKeyDown(e, pos, columns.length);
+      return;
+    }
+    e.preventDefault();
+    const step = e.key === 'ArrowDown' ? 1 : -1;
+    const r0 = rowIdx.get(rowId) ?? 0;
+    const c0 = colIdx.get(colId) ?? 0;
+    for (let r = r0 + step; r >= 0 && r < rows.length; r += step) {
+      let next: number | undefined;
+      let dist = Infinity;
+      for (const cell of filled) {
+        if (rowIdx.get(cell.r.id) !== r) continue;
+        const d = Math.abs((colIdx.get(cell.c.id) ?? 0) - c0);
+        if (d < dist) {
+          dist = d;
+          next = posOf.get(`${cell.r.id}|${cell.c.id}`);
+        }
+      }
+      if (next !== undefined) {
+        roving.move(next);
+        return;
+      }
+    }
+  };
+  return (
+    <div className="heatmap-wrap">
+      <div
+        className="heatmap"
+        ref={roving.ref}
+        role="group"
+        aria-label={label}
+        style={{ gridTemplateColumns: `76px repeat(${columns.length}, minmax(0, 1fr))` }}
+      >
+        <span />
+        {columns.map((c) => (
+          <span key={c.id} className="heat-head">{c.label}</span>
+        ))}
+        {rows.map((r) => (
+          <Fragment key={r.id}>
+            <span className="heat-label">{r.label}</span>
+            {columns.map((c) => {
+              const key = `${r.id}|${c.id}`;
+              const v = valueAt.get(key);
+              if (v === undefined) {
+                return <span key={c.id} className="heat-cell empty">—</span>;
+              }
+              const pos = posOf.get(key) ?? 0;
+              const ratio = v / max;
+              const dark = ratio > 0.55;
+              const n = parseInt(color.replace('#', ''), 16);
+              const style = {
+                background: `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${0.08 + ratio * 0.84})`,
+                color: dark ? '#fff' : '#1e293b',
+              };
+              return (
+                <button
+                  type="button"
+                  key={c.id}
+                  className="heat-cell"
+                  style={style}
+                  title={`${r.label} · ${c.label}: ${formatValue(v)}`}
+                  tabIndex={roving.active === pos ? 0 : -1}
+                  data-roving
+                  onFocus={() => roving.setActive(pos)}
+                  onKeyDown={(e) => onCellKey(e, r.id, c.id, pos)}
+                  onClick={onSelect ? () => { roving.setActive(pos); onSelect(r.id, c.id); } : undefined}
+                  disabled={!onSelect}
+                >
+                  {formatValue(v)}
+                </button>
+              );
+            })}
+          </Fragment>
+        ))}
+      </div>
+      <div className="heat-legend">
+        <span>น้อย</span>
+        <i />
+        <span>มาก</span>
+        <em>ค่าสูงสุด {formatValue(max)}</em>
+      </div>
+    </div>
+  );
+}
+
+export function AltTable({
+  caption,
+  columns,
+  rows,
+  highlight,
+  open = true,
+}: {
+  caption: string;
+  columns: string[];
+  rows: { key: string; cells: (string | number)[] }[];
+  highlight?: string | null;
+  open?: boolean;
+}) {
+  return (
+    <details className="alt-table" open={open}>
+      <summary>ตารางข้อมูลทางเลือกของกราฟ · {caption}</summary>
+      <div className="table-scroll">
+        <table className="data compact">
+          <thead>
+            <tr>
+              {columns.map((c) => (
+                <th key={c}>{c}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key} className={highlight === r.key ? 'highlight' : undefined}>
+                {r.cells.map((c, i) => (
+                  <td key={i} className={typeof c === 'number' || /^[\d,.<]+$/.test(String(c)) ? 'num' : undefined}>
+                    {c}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+

@@ -1,0 +1,285 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Builder = lazy(() => import('./pages/Builder'));
+const Explorer = lazy(() => import('./pages/Explorer'));
+const Quality = lazy(() => import('./pages/Quality'));
+const Dictionary = lazy(() => import('./pages/Dictionary'));
+const Entry = lazy(() => import('./pages/Entry'));
+const Records = lazy(() => import('./pages/Records'));
+import { DATA, IS_SAMPLE_DATA, META, ROLES, dateLabel, periodLabel } from './lib/model';
+import type { RoleId } from './lib/model';
+import { useConflictRegistry } from './lib/conflicts';
+import { dataSourceInfo, switchToFileData, isFileMode, switchToLiveData } from './lib/dataSource';
+import { ErrorBoundary } from './components/ErrorBoundary';
+
+type PageId = 'dashboard' | 'entry' | 'records' | 'builder' | 'explorer' | 'quality' | 'dictionary';
+
+function EntryDenied({ onBack }: { onBack: () => void }) {
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">MONTHLY DATA ENTRY</div>
+          <h1>ไม่มีสิทธิ์เข้าถึงการกรอกข้อมูล</h1>
+          <p className="page-sub">สิทธิ์ผู้บริหารใช้ดูรายงานได้อย่างเดียว ไม่สามารถเปิดหรือบันทึกหน้าข้อมูลรายเดือน</p>
+        </div>
+      </div>
+      <div className="notice info">
+        <strong>หน้านี้ใช้สำหรับพยาบาลวิชาชีพและผู้รับผิดชอบข้อมูล</strong>
+        <span>หากต้องการแก้ไขข้อมูล กรุณาสลับสิทธิ์เป็นผู้รับผิดชอบข้อมูล หรือติดต่อผู้ดูแลระบบ</span>
+      </div>
+      <button type="button" className="btn primary" onClick={onBack}>กลับแดชบอร์ด</button>
+    </div>
+  );
+}
+
+const NAV: { id: PageId; label: string; hint: string; icon: ReactNode }[] = [
+  {
+    id: 'dashboard',
+    label: 'แดชบอร์ด',
+    hint: 'ภาพรวมและแนวโน้ม',
+    icon: (
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <rect x="2.5" y="2.5" width="6" height="6" rx="1.5" />
+        <rect x="11.5" y="2.5" width="6" height="6" rx="1.5" />
+        <rect x="2.5" y="11.5" width="6" height="6" rx="1.5" />
+        <rect x="11.5" y="11.5" width="6" height="6" rx="1.5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'entry',
+    label: 'กรอกข้อมูล',
+    hint: 'บันทึกรายเดือนและเผยแพร่',
+    icon: (
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M4 3.5h8.5A2.5 2.5 0 0 1 15 6v10.5H6.5A2.5 2.5 0 0 1 4 14Z" />
+        <path d="M7 7h5M7 10h5M7 13h3" />
+      </svg>
+    ),
+  },
+  {
+    id: 'records',
+    label: 'ตารางข้อมูล',
+    hint: 'ดูค่าที่กรอกและนำเข้า',
+    icon: (
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <rect x="2.5" y="3.5" width="15" height="13" rx="1.5" />
+        <path d="M2.5 8h15M2.5 12.5h15M7.5 8v8.5M12.5 8v8.5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'builder',
+    label: 'จัดเรียงแดชบอร์ด',
+    hint: 'เลือกข้อมูลและองค์ประกอบเอง',
+    icon: (
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M3 5h14M3 10h14M3 15h14" />
+        <circle cx="7" cy="5" r="1.8" />
+        <circle cx="13" cy="10" r="1.8" />
+        <circle cx="8" cy="15" r="1.8" />
+      </svg>
+    ),
+  },
+  {
+    id: 'explorer',
+    label: 'สำรวจข้อมูล',
+    hint: 'เลือกคอลัมน์และสรุป',
+    icon: (
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M3 4h14M3 8h9M3 12h12M3 16h7" />
+      </svg>
+    ),
+  },
+  {
+    id: 'quality',
+    label: 'คุณภาพข้อมูล',
+    hint: 'ความขัดแย้งและการนำเข้า',
+    icon: (
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M10 2.5 16.5 5v5c0 4-2.8 6.4-6.5 7.5C6.3 16.4 3.5 14 3.5 10V5Z" />
+        <path d="m7 9.8 2 2 4-4.2" />
+      </svg>
+    ),
+  },
+  {
+    id: 'dictionary',
+    label: 'พจนานุกรม',
+    hint: 'ตัวชี้วัดและหน่วยงาน',
+    icon: (
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M4 3.5h9.5A2.5 2.5 0 0 1 16 6v10.5H6.5A2.5 2.5 0 0 1 4 14Z" />
+        <path d="M4 13.5h12" />
+      </svg>
+    ),
+  },
+];
+
+export default function App() {
+  const [page, setPage] = useState<PageId>(() => {
+    const p = new URLSearchParams(window.location.search).get('page');
+    return p === 'entry' || p === 'records' || p === 'builder' || p === 'explorer' || p === 'quality' || p === 'dictionary' ? p : 'dashboard';
+  });
+  const [role, setRole] = useState<RoleId>(() => {
+    const saved = localStorage.getItem('nursing.role');
+    return saved === 'exec' || saved === 'data' || saved === 'nurse' ? saved : 'nurse';
+  });
+  const [threshold, setThreshold] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('nursing.threshold'));
+    return Number.isFinite(saved) && saved >= 1 ? saved : META.suppressionDefaultN;
+  });
+  const [presenting, setPresenting] = useState(false);
+  useConflictRegistry();
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('page') !== page) {
+      url.searchParams.set('page', page);
+      window.history.replaceState(null, '', url);
+    }
+  }, [page]);
+
+  useEffect(() => {
+    localStorage.setItem('nursing.role', role);
+  }, [role]);
+
+  useEffect(() => {
+    localStorage.setItem('nursing.threshold', String(threshold));
+  }, [threshold]);
+
+  useEffect(() => {
+    document.body.classList.toggle('presenting', presenting);
+    return () => document.body.classList.remove('presenting');
+  }, [presenting]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPresenting(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const activeRole = ROLES.find((r) => r.id === role) ?? ROLES[0];
+  const source = dataSourceInfo();
+
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#main-content">ข้ามไปยังเนื้อหาหลัก</a>
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark" aria-hidden="true">
+            <span />
+            <span />
+          </div>
+          <div>
+            <div className="brand-name">ฝ่ายการพยาบาล</div>
+            <div className="brand-sub">โรงพยาบาลมิตรภาพสามัคคี</div>
+          </div>
+        </div>
+
+        <nav className="nav" aria-label="เมนูหลัก">
+          {NAV.filter((item) => item.id !== 'entry' || role !== 'exec').map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`nav-item${page === item.id ? ' active' : ''}`}
+              onClick={() => setPage(item.id)}
+              aria-current={page === item.id ? 'page' : undefined}
+            >
+              <span className="nav-icon">{item.icon}</span>
+              <span>
+                <span className="nav-label">{item.label}</span>
+                <span className="nav-hint">{item.hint}</span>
+              </span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-foot">
+          <div className="sidebar-note">
+            <strong>ข้อมูลรวมเท่านั้น</strong>
+            <span>ระดับเดือน · หน่วยงาน · ตัวชี้วัด ไม่มีข้อมูลผู้ป่วยรายบุคคล</span>
+          </div>
+          <div className="sidebar-meta">
+            <span>{META.dataVersion}</span>
+            <span>นำเข้า {dateLabel(META.importedAt)}</span>
+          </div>
+        </div>
+      </aside>
+
+      <div className="main-wrap">
+        <header className="topbar">
+          <div className="topbar-left">
+            <span className="pill strong">รายงานฝ่ายการพยาบาล</span>
+            <span className={`pill${source.source === 'api' ? ' strong' : ' soft'}`} title={source.source === 'api' ? 'อ่านข้อมูลจากเซิร์ฟเวอร์กลาง' : 'อ่านไฟล์สำรองในเครื่อง แก้ไขไม่ได้'}>
+              {source.source === 'api' ? 'ข้อมูลสด' : 'ไฟล์สำรอง'}
+            </span>
+            <button
+              type="button"
+              className="btn small"
+              title={isFileMode() ? 'กลับไปอ่านข้อมูลจากเซิร์ฟเวอร์กลาง' : 'สลับไปอ่านไฟล์สำรองในเครื่อง (อ่านอย่างเดียว)'}
+              onClick={() => (isFileMode() ? switchToLiveData() : switchToFileData())}
+            >
+              {isFileMode() ? 'กลับไปข้อมูลสด' : 'ใช้ไฟล์สำรอง'}
+            </button>
+            {IS_SAMPLE_DATA ? <span className="pill strong">ข้อมูลทดสอบ</span> : null}
+            <span className="topbar-meta">
+              {META.department} · ข้อมูลถึง {periodLabel(META.coverageEnd)}
+            </span>
+          </div>
+          <div className="topbar-right">
+            {presenting ? (
+              <button type="button" className="btn small" onClick={() => setPresenting(false)}>
+                ออกจากโหมดนำเสนอ
+              </button>
+            ) : null}
+            <label className="role-select" title={`${activeRole.detail} · โหมดนำร่อง: สลับสิทธิ์ได้เฉพาะในเบราว์เซอร์นี้ ยังไม่มีการยืนยันตัวตน`}>
+              <span>สิทธิ์การใช้งาน</span>
+              <select value={role} onChange={(e) => setRole(e.target.value as RoleId)}>
+                {ROLES.map((r) => (
+                  <option key={r.id} value={r.id}>{r.label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </header>
+
+        <main className="main" id="main-content">
+          <ErrorBoundary key={page}>
+          <Suspense fallback={<div className="page-loading" role="status">กำลังโหลดหน้า…</div>}>
+            {page === 'dashboard' ? (
+              <Dashboard
+                role={role}
+                threshold={threshold}
+                presenting={presenting}
+                togglePresenting={() => setPresenting((v) => !v)}
+              />
+            ) : null}
+            {page === 'entry' ? (role === 'exec' ? <EntryDenied onBack={() => setPage('dashboard')} /> : <Entry role={role} />) : null}
+            {page === 'records' ? <Records role={role} /> : null}
+            {page === 'builder' ? <Builder role={role} threshold={threshold} /> : null}
+            {page === 'explorer' ? <Explorer role={role} threshold={threshold} /> : null}
+            {page === 'quality' ? (
+              <Quality threshold={threshold} setThreshold={setThreshold} role={role} />
+            ) : null}
+            {page === 'dictionary' ? <Dictionary role={role} /> : null}
+          </Suspense>
+          </ErrorBoundary>
+
+          <footer className="footer">
+            <div>
+              <strong>แหล่งข้อมูล:</strong> {META.sourceFile} · นำเข้า {dateLabel(META.importedAt)} · รุ่น {META.dataVersion}
+            </div>
+            <div>
+              ตัวเลขที่ขัดแย้งระหว่างชีตถูกตั้งสถานะ “รอผู้รับผิดชอบยืนยัน” และไม่ถูกเผยแพร่ · {DATA.meta.privacy}
+            </div>
+          </footer>
+        </main>
+      </div>
+    </div>
+  );
+}

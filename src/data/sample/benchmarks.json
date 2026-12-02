@@ -1,0 +1,22 @@
+{
+ "targets": {
+  "icu_vap": 5,
+  "icu_clabsi": 3,
+  "icu_cauti": 4,
+  "icu_ssi": 5,
+  "ipd_readmit": 5,
+  "ipd_death": 2,
+  "icu_death": 10,
+  "ob_csection": 35,
+  "ob_lbw": 10,
+  "ob_vacuum": 10,
+  "ob_forceps": 5
+ },
+ "beds": {
+  "W5": 28,
+  "W6": 24,
+  "NS": 10,
+  "W4": 6,
+  "ICU": 8
+ }
+}

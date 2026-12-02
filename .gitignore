@@ -1,0 +1,36 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+*.tsbuildinfo
+coverage/
+.vite/
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# env (keep the template)
+.env
+.env.*
+!.env.sample
+
+# ฐานข้อมูลจริง + ไฟล์ชั่วคราวของ SQLite (ห้าม commit)
+server/data/*.sqlite
+server/data/*.sqlite-wal
+server/data/*.sqlite-shm
+server/data/*.sqlite-journal
+server/data/*.db
+server/data/*.db-wal
+server/data/*.db-shm
+server/data/*.db-journal
+server/data/backup*.sqlite
+*.sqlite.bak
+*.db.bak
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini

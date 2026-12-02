@@ -1,0 +1,610 @@
+import { useEffect, useMemo, useState } from 'react';
+import { apiFetch, ApiError } from '../lib/api';
+import {
+  buildEntryPayload,
+  ENTRY_FLAG_LABEL,
+  entryProgress,
+  isPeriodEditable,
+} from '../lib/entryForm';
+import type { EntryDraft, EntryFlag } from '../lib/entryForm';
+import {
+  DATA,
+  METRIC_MAP,
+  MONTHLY_2026,
+  metricsForUnit,
+  periodLabel,
+} from '../lib/model';
+import type { Metric, RoleId } from '../lib/model';
+
+interface Props {
+  role: RoleId;
+}
+
+interface PeriodInfo {
+  period: string;
+  locked: number;
+}
+
+interface EntryValue {
+  metric: string;
+  value: number | null;
+  flag: EntryFlag;
+  note: string | null;
+  updatedBy: string | null;
+  updatedAt: string | null;
+  version: number;
+}
+
+interface HistoryRow {
+  period: string;
+  unit: string;
+  metric: string;
+  oldValue: number | null;
+  newValue: number | null;
+  oldFlag: string | null;
+  newFlag: string | null;
+  reason: string | null;
+  note: string | null;
+  changedBy: string;
+  changedAt: string;
+}
+
+type Tab = 'form' | 'status' | 'history';
+
+/** งวดล่าสุดที่มีข้อมูลจริง — ใช้เป็นค่าเริ่มต้นแทนเดือนปัจจุบันที่อาจยังว่าง */
+const LAST_COVERED = MONTHLY_2026[MONTHLY_2026.length - 1];
+const UNIT_IDS: string[] = DATA.units.filter((u) => u.id !== 'HOSP').map((u) => u.id);
+const DEFAULT_UNIT = UNIT_IDS.includes('W5') ? 'W5' : UNIT_IDS[0] ?? 'W5';
+
+function currentPeriod(): string {
+  const bkk = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  return `${bkk.getUTCFullYear()}-${String(bkk.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function draftKey(period: string, unit: string): string {
+  return `nursing.entry.draft.${period}.${unit}`;
+}
+
+export default function Entry({ role }: Props) {
+  const [tab, setTab] = useState<Tab>('form');
+  const [periods, setPeriods] = useState<PeriodInfo[]>(
+    MONTHLY_2026.map((period) => ({ period, locked: 0 })),
+  );
+  const [period, setPeriod] = useState(() => {
+    const q = new URLSearchParams(window.location.search).get('period');
+    if (q && /^\d{4}-\d{2}$/.test(q) && q <= LAST_COVERED) return q;
+    return LAST_COVERED;
+  });
+  const [unit, setUnit] = useState(() => {
+    const q = new URLSearchParams(window.location.search).get('unit');
+    return q && UNIT_IDS.includes(q) ? q : DEFAULT_UNIT;
+  });
+  const [values, setValues] = useState<EntryValue[]>([]);
+  const [draft, setDraft] = useState<EntryDraft>({});
+  const [online, setOnline] = useState<boolean | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [restoredDraft, setRestoredDraft] = useState(false);
+  const [warnings, setWarnings] = useState<{ metric: string; message: string }[]>([]);
+  const [reason, setReason] = useState('');
+  const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [statusRows, setStatusRows] = useState<
+    { unit: string; label: string; filled: number; total: number; missing: string[] }[]
+  >([]);
+
+  const units = useMemo(() => DATA.units.filter((u) => u.id !== 'HOSP'), []);
+  const metrics = useMemo(() => metricsForUnit(unit, role), [unit, role]);
+  const categories = useMemo(() => {
+    const groups = new Map<string, Metric[]>();
+    for (const m of metrics) {
+      const list = groups.get(m.category) ?? [];
+      list.push(m);
+      groups.set(m.category, list);
+    }
+    return [...groups.entries()];
+  }, [metrics]);
+
+  const periodInfo = periods.find((p) => p.period === period);
+  const entryPeriods = periods.filter((p) => p.period >= '2026-01');
+  const windowOk = isPeriodEditable(role, period);
+  const locked = Boolean(periodInfo?.locked);
+  const readOnly = !online || !windowOk || (locked && role !== 'data');
+  const progress = entryProgress(
+    metrics.map((m) => m.id),
+    [
+      ...values,
+      ...Object.entries(draft).map(([metric, d]) => ({
+        metric,
+        value: d.value === '' ? null : Number(d.value),
+        flag: d.flag,
+      })),
+    ],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<{ periods: PeriodInfo[] }>('/api/periods')
+      .then((res) => {
+        if (cancelled) return;
+        setOnline(true);
+        const list = [...res.periods];
+        const cur = currentPeriod();
+        const latest = list[list.length - 1]?.period ?? '';
+        if (cur > latest) list.push({ period: cur, locked: 0 });
+        setPeriods(list);
+        if (!list.some((p) => p.period === period)) {
+          // งวดจาก URL ไม่ถูกต้อง → งวดล่าสุดที่มีข้อมูล ไม่เกินงวดที่เผยแพร่แล้ว
+          const covered = list.filter((p) => p.period <= LAST_COVERED);
+          setPeriod(covered[covered.length - 1]?.period ?? LAST_COVERED);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setOnline(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!online) return;
+    setLoading(true);
+    setLoadError('');
+    setWarnings([]);
+    apiFetch<{ values: EntryValue[] }>(`/api/entries?period=${period}&unit=${unit}`)
+      .then((res) => {
+        setValues(res.values);
+        try {
+          const raw = localStorage.getItem(draftKey(period, unit));
+          const parsed = raw ? (JSON.parse(raw) as EntryDraft) : {};
+          setDraft(parsed);
+          setRestoredDraft(Object.keys(parsed).length > 0);
+        } catch {
+          setDraft({});
+          setRestoredDraft(false);
+        }
+      })
+      .catch((err) => {
+        setValues([]);
+        if (err instanceof ApiError && err.status === 403) {
+          setLoadError('ไม่มีสิทธิ์อ่านข้อมูลของหน่วยงานนี้');
+        } else {
+          setLoadError('โหลดข้อมูลไม่สำเร็จ');
+        }
+      })
+      .finally(() => setLoading(false));
+  }, [online, period, unit, role]);
+
+  useEffect(() => {
+    if (!online || readOnly) return;
+    localStorage.setItem(draftKey(period, unit), JSON.stringify(draft));
+  }, [draft, period, unit, online, readOnly]);
+
+  // เตือนก่อนออกจากหน้าเมื่อยังมีร่างที่ไม่ได้บันทึก
+  useEffect(() => {
+    if (!Object.keys(draft).length) return;
+    const guard = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', guard);
+    return () => window.removeEventListener('beforeunload', guard);
+  }, [draft]);
+
+  const discardDraft = () => {
+    try {
+      localStorage.removeItem(draftKey(period, unit));
+    } catch {
+      /* ไม่มี localStorage */
+    }
+    setDraft({});
+    setRestoredDraft(false);
+    setError('');
+  };
+
+  const valueOf = (metric: string) => {
+    const edited = draft[metric];
+    if (edited) return edited;
+    const row = values.find((v) => v.metric === metric);
+    return row
+      ? { value: row.value === null ? '' : String(row.value), flag: row.flag }
+      : { value: '', flag: 'ok' as EntryFlag };
+  };
+
+  const setValue = (metric: string, patch: Partial<{ value: string; flag: EntryFlag }>) => {
+    const prev = valueOf(metric);
+    setDraft((d) => ({ ...d, [metric]: { ...prev, ...patch } }));
+  };
+
+  const save = async (confirmWarnings = false) => {
+    setError('');
+    setMessage('');
+    if (!windowOk || (locked && role !== 'data')) {
+      setError('งวดนี้แก้ไขไม่ได้');
+      return;
+    }
+    if (locked && !reason.trim()) {
+      setError('งวดนี้ถูกล็อก — ระบุเหตุผลก่อนบันทึก');
+      return;
+    }
+    const payload = buildEntryPayload(draft);
+    if (!payload.length) {
+      setError('ยังไม่มีค่าที่แก้ไข');
+      return;
+    }
+    try {
+      await apiFetch('/api/entries', {
+        method: 'PUT',
+        body: JSON.stringify({
+          period,
+          unit,
+          reason: reason.trim() || undefined,
+          confirmWarnings,
+          values: payload,
+        }),
+      });
+      setDraft({});
+      localStorage.removeItem(draftKey(period, unit));
+      setRestoredDraft(false);
+      setWarnings([]);
+      setReason('');
+      setMessage('บันทึกและเผยแพร่แล้ว');
+      const res = await apiFetch<{ values: EntryValue[] }>(`/api/entries?period=${period}&unit=${unit}`);
+      setValues(res.values);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        const body = err.body as { warnings?: { metric: string; message: string }[] };
+        setWarnings(body.warnings ?? []);
+        setError('มีคำเตือน — ตรวจแล้วกด “ยืนยันและบันทึก”');
+      } else if (err instanceof ApiError && err.status === 400) {
+        const body = err.body as { errors?: { metric: string; message: string }[] };
+        setError(body.errors?.map((e) => `${METRIC_MAP.get(e.metric)?.name ?? e.metric}: ${e.message}`).join(' · ') || err.message);
+      } else {
+        setError(err instanceof Error ? err.message : 'บันทึกไม่สำเร็จ');
+      }
+    }
+  };
+
+  const loadStatus = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const rows = await Promise.all(
+        units.map(async (u) => {
+          const ms = metricsForUnit(u.id, role);
+          try {
+            const res = await apiFetch<{ values: EntryValue[] }>(`/api/entries?period=${period}&unit=${u.id}`);
+            const p = entryProgress(ms.map((m) => m.id), res.values);
+            return { unit: u.id, label: u.short, ...p };
+          } catch {
+            return { unit: u.id, label: u.short, filled: 0, total: ms.length, missing: ms.map((m) => m.id) };
+          }
+        }),
+      );
+      setStatusRows(rows);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadHistory = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await apiFetch<{ history: HistoryRow[] }>(
+        `/api/entries/history?period=${period}&unit=${unit}`,
+      );
+      setHistory(res.history);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggleLock = async () => {
+    setError('');
+    try {
+      const action = locked ? 'unlock' : 'lock';
+      await apiFetch(`/api/periods/${period}/${action}`, { method: 'POST', body: '{}' });
+      const res = await apiFetch<{ periods: PeriodInfo[] }>('/api/periods');
+      setPeriods(res.periods);
+      setMessage(locked ? 'ปลดล็อกงวดแล้ว' : 'ล็อกงวดแล้ว');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'เปลี่ยนสถานะล็อกไม่สำเร็จ');
+    }
+  };
+
+  useEffect(() => {
+    if (tab === 'status' && online) void loadStatus();
+    if (tab === 'history' && online) void loadHistory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, period, online]);
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">MONTHLY DATA ENTRY</div>
+          <h1>กรอกข้อมูลรายเดือน</h1>
+          <p className="page-sub">
+            บันทึกแล้วเผยแพร่ขึ้นแดชบอร์ดทันที · ทุกการแก้ไขมีประวัติ
+          </p>
+        </div>
+        <div className="page-actions">
+          <span className={`pill${online ? ' strong' : ' warn'}`}>
+            {online === null ? 'กำลังเชื่อมต่อ' : online ? 'เชื่อมต่อเซิร์ฟเวอร์' : 'โหมดอ่านอย่างเดียว'}
+          </span>
+        </div>
+      </div>
+
+      <div className="view-bar" role="tablist" aria-label="มุมมองการกรอกข้อมูล">
+        {([
+          ['form', 'กรอกข้อมูล'],
+          ['status', 'ภาพรวมการกรอก'],
+          ['history', 'ประวัติ'],
+        ] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={`view-tab${tab === id ? ' active' : ''}`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="card entry-toolbar">
+        <label className="field">
+          <span>งวดข้อมูล</span>
+          <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+            {entryPeriods.map((p) => (
+              <option key={p.period} value={p.period}>
+                {periodLabel(p.period)}{p.locked ? ' · ล็อก' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>หน่วยงาน</span>
+          <select value={unit} onChange={(e) => setUnit(e.target.value)}>
+            {units.map((u) => (
+              <option key={u.id} value={u.id}>{u.short} — {u.name}</option>
+            ))}
+          </select>
+        </label>
+        <div className="entry-progress">
+          <span>ความครบ</span>
+          {progress.total === 0 ? (
+            <>
+              <b>—</b>
+              <em>ไม่มีตัวชี้วัด</em>
+            </>
+          ) : (
+            <>
+              <b>{progress.filled}/{progress.total}</b>
+              {progress.filled === progress.total ? <em>ครบ</em> : <em>ขาด {progress.missing.length}</em>}
+            </>
+          )}
+        </div>
+      </div>
+
+      {online === false ? (
+        <div className="notice warn">
+          <strong>ยังไม่ได้เชื่อมต่อเซิร์ฟเวอร์</strong>
+          <span>เปิด API ด้วย <code>node server/index.mjs</code> เพื่อกรอกและเผยแพร่ข้อมูล</span>
+        </div>
+      ) : null}
+      {online && !windowOk ? (
+        <div className="notice warn">
+          <strong>งวดนี้อยู่นอกช่วงที่แก้ได้</strong>
+          <span>พยาบาลแก้ได้เฉพาะงวดปัจจุบันและงวดก่อนหน้า · ผู้รับผิดชอบข้อมูลแก้ได้ทุกงวด</span>
+        </div>
+      ) : null}
+      {online && locked ? (
+        <div className="notice warn">
+          <strong>งวดนี้ถูกล็อก</strong>
+          <span>{role === 'data' ? 'แก้ได้แต่ต้องระบุเหตุผล' : 'ติดต่อผู้รับผิดชอบข้อมูลหากต้องแก้'}</span>
+        </div>
+      ) : null}
+      {restoredDraft ? (
+        <div className="notice info">
+          <strong>พบร่างที่ยังไม่ได้บันทึกของงวดนี้</strong>
+          <span>กู้คืนค่าที่กรอกค้างไว้ให้แล้ว · ถ้าไม่ต้องการให้กด “ล้างร่าง”</span>
+          <button type="button" className="link" onClick={discardDraft}>ล้างร่าง</button>
+        </div>
+      ) : null}
+      {error ? <div className="notice warn"><strong>บันทึกไม่สำเร็จ</strong><span>{error}</span></div> : null}
+      {message ? (
+        <div className="notice success">
+          <strong>{message}</strong>
+          <span>
+            ดูผลได้ที่ <a href={`?page=dashboard&unit=${unit}`}>แดชบอร์ด</a> หรือ{' '}
+            <a href={`?page=records&unit=${unit}&view=list`}>ตารางข้อมูล</a>
+          </span>
+        </div>
+      ) : null}
+
+      {tab === 'form' ? (
+        loading && !metrics.length ? (
+          <div className="empty">กำลังโหลด…</div>
+        ) : !online ? (
+          <div className="empty">ต้องเชื่อมต่อเซิร์ฟเวอร์เพื่อกรอกข้อมูล</div>
+        ) : loadError ? (
+          <div className="empty">{loadError}</div>
+        ) : (
+          <>
+            {categories.map(([categoryId, list]) => (
+              <section className="card entry-card" key={categoryId}>
+                <div className="card-head">
+                  <div>
+                    <h2>{DATA.categories[categoryId] ?? categoryId}</h2>
+                    <p>{list.length} ตัวชี้วัด</p>
+                  </div>
+                </div>
+                <div className="entry-rows">
+                  {list.map((m) => {
+                    const v = valueOf(m.id);
+                    return (
+                      <div className="entry-row" key={m.id}>
+                        <div className="entry-label">
+                          <b>{m.name}</b>
+                          <span>{m.unit || '—'} · {m.agg}</span>
+                        </div>
+                        <input
+                          className="text-input"
+                          inputMode="decimal"
+                          value={v.flag === 'ok' ? v.value : ''}
+                          disabled={readOnly || v.flag !== 'ok'}
+                          onChange={(e) => setValue(m.id, { value: e.target.value })}
+                          aria-label={m.name}
+                        />
+                        <select
+                          value={v.flag}
+                          disabled={readOnly}
+                          onChange={(e) => setValue(m.id, { flag: e.target.value as EntryFlag, value: '' })}
+                          aria-label={`สถานะ ${m.name}`}
+                        >
+                          {(Object.keys(ENTRY_FLAG_LABEL) as EntryFlag[]).map((f) => (
+                            <option key={f} value={f}>{ENTRY_FLAG_LABEL[f]}</option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+
+            {warnings.length ? (
+              <div className="notice warn">
+                <strong>คำเตือน {warnings.length} รายการ</strong>
+                {warnings.map((w) => (
+                  <span key={`${w.metric}-${w.message}`}>
+                    {METRIC_MAP.get(w.metric)?.name ?? w.metric}: {w.message}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            {role === 'data' && locked ? (
+              <label className="field">
+                <span>เหตุผลการแก้ไขงวดที่ล็อก</span>
+                <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="ระบุเหตุผล" />
+              </label>
+            ) : null}
+
+            <div className="entry-actions">
+              <button type="button" className="btn" onClick={discardDraft} disabled={!Object.keys(draft).length}>
+                ยกเลิกการแก้ไข
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => void save(Boolean(warnings.length))}
+                disabled={readOnly || !Object.keys(draft).length}
+              >
+                {warnings.length ? 'ยืนยันและบันทึก' : 'บันทึกและเผยแพร่'}
+              </button>
+            </div>
+          </>
+        )
+      ) : null}
+
+      {tab === 'status' ? (
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h2>ภาพรวมการกรอก {periodLabel(period)}</h2>
+              <p>นับช่องที่มีค่า หรือระบุ “ไม่มีข้อมูล/ไม่เกี่ยวข้อง” ว่า filled</p>
+            </div>
+            <div className="builder-actions">
+              {role === 'data' ? (
+                <button type="button" className="btn small" onClick={() => void toggleLock()}>
+                  {locked ? 'ปลดล็อกงวด' : 'ล็อกงวด'}
+                </button>
+              ) : null}
+              <button type="button" className="btn small" onClick={() => void loadStatus()} disabled={!online}>
+                รีเฟรช
+              </button>
+            </div>
+          </div>
+          <div className="table-scroll">
+            <table className="data">
+              <thead>
+                <tr><th>หน่วยงาน</th><th>กรอกแล้ว</th><th>ทั้งหมด</th><th>ขาด</th><th /></tr>
+              </thead>
+              <tbody>
+                {statusRows.map((r) => (
+                  <tr key={r.unit}>
+                    <td className="strong">{r.label}</td>
+                    <td>{r.filled}</td>
+                    <td>{r.total}</td>
+                    <td>{r.missing.length}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() => {
+                          setUnit(r.unit);
+                          setTab('form');
+                        }}
+                      >
+                        ไปกรอก
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      {tab === 'history' ? (
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h2>ประวัติการแก้ไข</h2>
+              <p>{periodLabel(period)} · {units.find((u) => u.id === unit)?.short}</p>
+            </div>
+            <button type="button" className="btn small" onClick={() => void loadHistory()} disabled={!online}>
+              รีเฟรช
+            </button>
+          </div>
+          <div className="table-scroll">
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>เวลา</th><th>ตัวชี้วัด</th><th>เดิม</th><th>ใหม่</th><th>ผู้แก้</th><th>เหตุผล</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.length === 0 ? (
+                  <tr><td colSpan={6} className="empty-cell">ยังไม่มีประวัติ</td></tr>
+                ) : history.map((h, i) => (
+                  <tr key={`${h.changedAt}-${i}`}>
+                    <td className="mono">{h.changedAt.slice(0, 16).replace('T', ' ')}</td>
+                    <td>{METRIC_MAP.get(h.metric)?.name ?? h.metric}</td>
+                    <td>{h.oldValue ?? h.oldFlag ?? '—'}</td>
+                    <td>{h.newValue ?? h.newFlag ?? '—'}</td>
+                    <td>{h.changedBy}</td>
+                    <td>{h.reason ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      <p className="builder-hint">
+        ข้อมูลทุกช่องมาจากฐานข้อมูลกลาง · ตัวเลขที่ไม่มีข้อมูลไม่ถูกนับเป็นศูนย์
+      </p>
+    </div>
+  );
+}

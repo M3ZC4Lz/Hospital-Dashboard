@@ -1,0 +1,487 @@
+import { authenticate, canDecide, canViewMetric } from './policy.mjs';
+import { canEditPeriod, flagToStatus, validateEntry } from './entry-rules.mjs';
+
+const DECISION_STATUS = ['primary', 'reference', 'excluded'];
+
+function ok(body) {
+  return { status: 200, body };
+}
+
+function fail(status, error) {
+  return { status, body: { error } };
+}
+
+function audit(db, user, action, detail) {
+  db.prepare('INSERT INTO audit_log (at, user, role, action, detail) VALUES (?, ?, ?, ?, ?)').run(
+    new Date().toISOString(),
+    user.user,
+    user.role,
+    action,
+    JSON.stringify(detail),
+  );
+}
+
+function datasetFor(db) {
+  const kv = (key) => {
+    const row = db.prepare('SELECT value FROM kv WHERE key = ?').get(key);
+    return row ? JSON.parse(row.value) : null;
+  };
+  const meta = kv('meta');
+  const categories = kv('categories') ?? {};
+  const units = db.prepare('SELECT data FROM units ORDER BY id').all().map((r) => JSON.parse(r.data));
+  const metrics = db.prepare('SELECT data FROM metrics ORDER BY id').all().map((r) => JSON.parse(r.data));
+  const sources = db.prepare('SELECT sheet, role, note FROM sources ORDER BY idx').all();
+  const rows = db
+    .prepare('SELECT period, unit, metric, value, status, source_idx FROM cells ORDER BY period, unit, metric')
+    .all()
+    .map((r) => [r.period, r.unit, r.metric, r.value, r.status, r.source_idx]);
+  const decisions = Object.fromEntries(
+    db
+      .prepare('SELECT key, status, reviewer, reason, decided_at FROM decisions')
+      .all()
+      .map((d) => [d.key, { status: d.status, reviewer: d.reviewer, reason: d.reason, decidedAt: d.decided_at }]),
+  );
+  const periods2026 = [...new Set(rows.map((r) => r[0]).filter((p) => p.startsWith('2026')))].sort();
+  const coverageEnd = periods2026.length ? periods2026[periods2026.length - 1] : meta.coverageEnd;
+  const updatedAt =
+    db.prepare('SELECT MAX(updated_at) AS at FROM cells').get().at ?? `${meta.importedAt}T00:00:00.000Z`;
+  const entriesVersion = db.prepare("SELECT value FROM kv WHERE key = 'entriesVersion'").get()?.value ?? '1';
+  return ok({
+    meta: {
+      ...meta,
+      rowCount: rows.length,
+      monthsCovered: periods2026.length || meta.monthsCovered,
+      coverageEnd,
+    },
+    categories,
+    units,
+    metrics,
+    rows,
+    sources,
+    updatedAt,
+    entriesVersion,
+    decisions,
+  });
+}
+
+function periodsFor(db) {
+  const locked = new Map(
+    db.prepare('SELECT period, locked FROM periods').all().map((r) => [r.period, r.locked]),
+  );
+  const periods = db
+    .prepare('SELECT DISTINCT period FROM cells ORDER BY period')
+    .all()
+    .map((r) => r.period);
+  return ok({ periods: periods.map((period) => ({ period, locked: locked.get(period) ?? 0 })) });
+}
+
+function recordsFor(db, user, query) {
+  const from = query.get('from') ?? '2026-01';
+  const to = query.get('to') ?? '2026-12';
+  if (!/^\d{4}-\d{2}$/.test(from) || !/^\d{4}-\d{2}$/.test(to)) return fail(400, 'ช่วงงวดต้องเป็น YYYY-MM');
+  const unit = query.get('unit');
+  const metric = query.get('metric');
+  const origin = query.get('origin') ?? 'all';
+  if (!['all', 'web', 'seed'].includes(origin)) return fail(400, 'origin ต้องเป็น all, web หรือ seed');
+  const status = query.get('status') ?? '';
+  const limit = Math.min(5000, Math.max(1, Number(query.get('limit') ?? 200) || 200));
+  const offset = Math.max(0, Number(query.get('offset') ?? 0) || 0);
+
+  let sql = `SELECT c.period, c.unit, c.metric, c.value, c.status, c.origin,
+                    COALESCE(c.flag, c.status) AS flag, c.updated_by, c.updated_at, c.version
+             FROM cells c WHERE c.period >= ? AND c.period <= ?`;
+  const params = [from, to];
+  if (unit) {
+    sql += ' AND c.unit = ?';
+    params.push(unit);
+  }
+  if (metric) {
+    sql += ' AND c.metric = ?';
+    params.push(metric);
+  }
+  if (origin !== 'all') {
+    sql += ' AND c.origin = ?';
+    params.push(origin);
+  }
+  if (user.role !== 'data') {
+    sql += " AND c.metric NOT IN (SELECT id FROM metrics WHERE category = 'quality')";
+  }
+  sql += ' ORDER BY c.period, c.unit, c.metric';
+
+  const pending = pendingKeys(db);
+  const mapped = db
+    .prepare(sql)
+    .all(...params)
+    .map((r) => {
+      const masked =
+        r.origin === 'seed' && pending.has(`${r.unit}|${r.metric}|${r.period}`);
+      return {
+        period: r.period,
+        unit: r.unit,
+        metric: r.metric,
+        value: masked ? null : r.value,
+        flag: r.flag,
+        status: masked ? 'check' : r.status,
+        origin: r.origin,
+        updatedBy: r.updated_by,
+        updatedAt: r.updated_at,
+        version: r.version,
+      };
+    })
+    .filter((r) => !status || r.status === status);
+
+  return ok({ total: mapped.length, records: mapped.slice(offset, offset + limit) });
+}
+
+function canEditUnit(db, user, unit) {
+  if (user.role === 'data') return true;
+  if (user.role !== 'nurse') return false;
+  return Boolean(db.prepare('SELECT 1 FROM unit_members WHERE user = ? AND unit = ?').get(user.user, unit));
+}
+
+function entriesFor(db, user, query) {
+  if (user.role === 'exec') return fail(403, 'สิทธิ์อ่านอย่างเดียว');
+  const period = query.get('period');
+  const unit = query.get('unit');
+  if (!period || !unit) return fail(400, 'ต้องระบุ period และ unit');
+  if (!canEditUnit(db, user, unit)) return fail(403, 'ไม่มีสิทธิ์ในหน่วยงานนี้');
+  const values = db
+    .prepare(
+      `SELECT metric, value, COALESCE(flag, status) AS flag, note, updated_by, updated_at, version
+       FROM cells WHERE period = ? AND unit = ? ORDER BY metric`,
+    )
+    .all(period, unit)
+    .map((r) => ({
+      metric: r.metric,
+      value: r.value,
+      flag: r.flag,
+      note: r.note,
+      updatedBy: r.updated_by,
+      updatedAt: r.updated_at,
+      version: r.version,
+    }));
+  return ok({ period, unit, values });
+}
+
+function historyFor(db, user, query) {
+  if (user.role === 'exec') return fail(403, 'สิทธิ์อ่านอย่างเดียว');
+  const period = query.get('period');
+  const unit = query.get('unit');
+  const metric = query.get('metric');
+  if (!period || !unit) return fail(400, 'ต้องระบุ period และ unit');
+  if (!canEditUnit(db, user, unit)) return fail(403, 'ไม่มีสิทธิ์ในหน่วยงานนี้');
+  const rows = db
+    .prepare(
+      `SELECT period, unit, metric, old_value, new_value, old_flag, new_flag, reason, note,
+              changed_by, changed_at
+       FROM entry_history
+       WHERE period = ? AND unit = ? AND (? IS NULL OR metric = ?)
+       ORDER BY id DESC LIMIT 200`,
+    )
+    .all(period, unit, metric, metric);
+  return ok({
+    history: rows.map((r) => ({
+      period: r.period,
+      unit: r.unit,
+      metric: r.metric,
+      oldValue: r.old_value,
+      newValue: r.new_value,
+      oldFlag: r.old_flag,
+      newFlag: r.new_flag,
+      reason: r.reason,
+      note: r.note,
+      changedBy: r.changed_by,
+      changedAt: r.changed_at,
+    })),
+  });
+}
+
+function putEntries(db, user, body) {
+  if (user.role === 'exec') return fail(403, 'สิทธิ์อ่านอย่างเดียว');
+  const period = typeof body?.period === 'string' ? body.period : '';
+  const unit = typeof body?.unit === 'string' ? body.unit : '';
+  const values = Array.isArray(body?.values) ? body.values : null;
+  const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
+  if (!/^\d{4}-\d{2}$/.test(period)) return fail(400, 'period ต้องเป็น YYYY-MM');
+  if (!unit) return fail(400, 'ต้องระบุ unit');
+  if (!values || values.length === 0) return fail(400, 'ไม่มีค่าที่จะบันทึก');
+  if (values.length > 200) return fail(400, 'บันทึกได้ไม่เกิน 200 รายการต่อครั้ง');
+  if (!db.prepare('SELECT 1 FROM units WHERE id = ?').get(unit)) return fail(404, 'ไม่พบหน่วยงาน');
+  if (!canEditUnit(db, user, unit)) return fail(403, 'ไม่มีสิทธิ์ในหน่วยงานนี้');
+
+  const window = canEditPeriod({ role: user.role, period });
+  if (!window.ok) return fail(403, window.reason === 'future' ? 'ยังไม่ถึงงวดนี้' : 'แก้ไขได้เฉพาะงวดปัจจุบันและงวดก่อนหน้า');
+
+  const locked = db.prepare('SELECT locked FROM periods WHERE period = ?').get(period)?.locked;
+  if (locked && user.role !== 'data') return fail(403, 'งวดนี้ถูกล็อกแล้ว');
+  if (locked && !reason) return fail(400, 'ต้องระบุเหตุผลการแก้ไข');
+
+  const errors = [];
+  const warnings = [];
+  const items = [];
+  for (const raw of values) {
+    const metricId = typeof raw?.metric === 'string' ? raw.metric : '';
+    const metric = metricId ? metricById(db, metricId) : null;
+    if (!metric) {
+      errors.push({ metric: metricId, code: 'unknown_metric', message: 'ไม่พบตัวชี้วัด' });
+      continue;
+    }
+    const flag = typeof raw.flag === 'string' ? raw.flag : 'ok';
+    const value = raw.value === null || raw.value === undefined ? null : Number(raw.value);
+    const previousRow = db
+      .prepare('SELECT value, COALESCE(flag, status) AS flag FROM cells WHERE period = ? AND unit = ? AND metric = ?')
+      .get(period, unit, metricId);
+    const check = validateEntry({
+      metric,
+      value: flag === 'ok' ? value : null,
+      flag,
+      previous: previousRow?.value ?? null,
+    });
+    for (const e of check.errors) errors.push({ metric: metricId, ...e });
+    for (const w of check.warnings) warnings.push({ metric: metricId, ...w });
+    items.push({ metric: metricId, value: flag === 'ok' ? value : null, flag, note: raw.note ?? null });
+  }
+  if (errors.length) return { status: 400, body: { errors, warnings: [] } };
+  if (warnings.length && !body?.confirmWarnings) return { status: 409, body: { errors: [], warnings } };
+
+  const now = new Date().toISOString();
+  const upsert = db.prepare(
+    `INSERT INTO cells (period, unit, metric, value, status, source_idx, origin, flag, note, updated_by, updated_at, version)
+     VALUES (?, ?, ?, ?, ?, ?, 'web', ?, ?, ?, ?, 1)
+     ON CONFLICT(period, unit, metric) DO UPDATE SET
+       value = excluded.value, status = excluded.status, source_idx = excluded.source_idx,
+       origin = 'web', flag = excluded.flag, note = excluded.note,
+       updated_by = excluded.updated_by, updated_at = excluded.updated_at,
+       version = cells.version + 1`,
+  );
+  const history = db.prepare(
+    `INSERT INTO entry_history
+      (period, unit, metric, old_value, new_value, old_flag, new_flag, reason, note, changed_by, changed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const unresolved = db.prepare(
+    `SELECT c.key FROM conflicts c LEFT JOIN decisions d ON d.key = c.key
+     WHERE c.unit = ? AND c.metric = ? AND c.period = ? AND d.key IS NULL`,
+  );
+  const decide = db.prepare(
+    'INSERT INTO decisions (key, status, reviewer, reason, decided_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key) DO NOTHING',
+  );
+  const webIdx = db.prepare("SELECT idx FROM sources WHERE sheet = 'กรอกในเว็บ'").get()?.idx ?? 0;
+
+  db.exec('BEGIN');
+  try {
+    for (const item of items) {
+      const prev = db
+        .prepare('SELECT value, COALESCE(flag, status) AS flag FROM cells WHERE period = ? AND unit = ? AND metric = ?')
+        .get(period, unit, item.metric);
+      upsert.run(
+        period,
+        unit,
+        item.metric,
+        item.value,
+        flagToStatus(item.flag),
+        webIdx,
+        item.flag,
+        item.note,
+        user.user,
+        now,
+      );
+      history.run(
+        period,
+        unit,
+        item.metric,
+        prev?.value ?? null,
+        item.value,
+        prev?.flag ?? null,
+        item.flag,
+        reason || null,
+        item.note,
+        user.user,
+        now,
+      );
+      for (const c of unresolved.all(unit, item.metric, period)) {
+        decide.run(c.key, 'primary', user.user, 'แก้ไขโดยหน่วยงาน', now);
+      }
+    }
+    const current = Number(db.prepare("SELECT value FROM kv WHERE key = 'entriesVersion'").get()?.value ?? 1);
+    db.prepare("INSERT INTO kv (key, value) VALUES ('entriesVersion', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .run(String(current + 1));
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+
+  audit(db, user, 'entry.publish', { period, unit, metrics: items.map((i) => i.metric), reason });
+  return ok({ saved: items.map((i) => i.metric), warnings, entriesVersion: String(Number(db.prepare("SELECT value FROM kv WHERE key = 'entriesVersion'").get().value)) });
+}
+
+function metricById(db, id) {
+  const row = db.prepare('SELECT data FROM metrics WHERE id = ?').get(id);
+  return row ? JSON.parse(row.data) : null;
+}
+
+function pendingKeys(db) {
+  const rows = db
+    .prepare(
+      `SELECT c.unit, c.metric, c.period FROM conflicts c
+       LEFT JOIN decisions d ON d.key = c.key
+       WHERE d.key IS NULL AND c.unit IS NOT NULL
+         AND c.check_id NOT IN ('invalid-totals', 'totals-verified')`,
+    )
+    .all();
+  return new Set(rows.map((r) => `${r.unit}|${r.metric}|${r.period}`));
+}
+
+function cellsFor(db, user, query) {
+  const unit = query.get('unit');
+  const metric = query.get('metric');
+  const from = query.get('from') ?? '0000-00';
+  const to = query.get('to') ?? '9999-99';
+  if (!unit || !metric) return fail(400, 'ต้องระบุ unit และ metric');
+  const m = metricById(db, metric);
+  if (!m) return fail(404, 'ไม่พบตัวชี้วัด');
+  if (!canViewMetric(user.role, m)) return fail(403, 'สิทธิ์ไม่เพียงพอสำหรับตัวชี้วัดนี้');
+
+  const pending = pendingKeys(db);
+  const rows = db
+    .prepare(
+      `SELECT c.period, c.value, c.status, c.source_idx, s.sheet
+       FROM cells c JOIN sources s ON s.idx = c.source_idx
+       WHERE c.unit = ? AND c.metric = ? AND c.period >= ? AND c.period <= ?
+       ORDER BY c.period`,
+    )
+    .all(unit, metric, from, to);
+  return ok({
+    unit,
+    metric,
+    cells: rows.map((r) => {
+      const isPending = pending.has(`${unit}|${metric}|${r.period}`);
+      return {
+        period: r.period,
+        value: isPending ? null : r.value,
+        status: isPending ? 'check' : r.status,
+        sheet: r.sheet,
+      };
+    }),
+  });
+}
+
+function conflictsFor(db, user) {
+  const rows = db
+    .prepare(
+      `SELECT c.key, c.check_id, c.check_title, c.severity, c.unit, c.metric, c.period, c.cells,
+              d.status AS decision_status, d.reviewer, d.reason, d.decided_at
+       FROM conflicts c LEFT JOIN decisions d ON d.key = c.key
+       ORDER BY c.check_id, c.key`,
+    )
+    .all();
+  const visible = rows.filter((r) => {
+    if (!r.metric) return true;
+    const m = metricById(db, r.metric);
+    return m ? canViewMetric(user.role, m) : true;
+  });
+  return ok({
+    conflicts: visible.map((r) => ({
+      key: r.key,
+      checkId: r.check_id,
+      checkTitle: r.check_title,
+      severity: r.severity,
+      unit: r.unit,
+      metric: r.metric,
+      period: r.period,
+      cells: JSON.parse(r.cells),
+      decision: r.decision_status
+        ? { status: r.decision_status, reviewer: r.reviewer, reason: r.reason, decidedAt: r.decided_at }
+        : null,
+    })),
+  });
+}
+
+function decide(db, user, key, body) {
+  if (!canDecide(user.role)) return fail(403, 'เฉพาะผู้รับผิดชอบข้อมูลที่ยืนยันความขัดแย้งได้');
+  const exists = db.prepare('SELECT key FROM conflicts WHERE key = ?').get(key);
+  if (!exists) return fail(404, 'ไม่พบรายการความขัดแย้ง');
+  const status = body?.status;
+  const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
+  if (!DECISION_STATUS.includes(status)) return fail(400, 'status ต้องเป็น primary, reference หรือ excluded');
+  if (!reason) return fail(400, 'ต้องระบุเหตุผล');
+  const decidedAt = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO decisions (key, status, reviewer, reason, decided_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET status = excluded.status, reviewer = excluded.reviewer,
+       reason = excluded.reason, decided_at = excluded.decided_at`,
+  ).run(key, status, user.user, reason, decidedAt);
+  audit(db, user, 'conflict.decide', { key, status, reason });
+  return ok({ key, status, reviewer: user.user, reason, decidedAt });
+}
+
+function undecide(db, user, key) {
+  if (!canDecide(user.role)) return fail(403, 'เฉพาะผู้รับผิดชอบข้อมูลที่ยืนยันความขัดแย้งได้');
+  db.prepare('DELETE FROM decisions WHERE key = ?').run(key);
+  audit(db, user, 'conflict.undecide', { key });
+  return ok({ key, decision: null });
+}
+
+function auditLog(db, user) {
+  if (user.role !== 'data') return fail(403, 'เฉพาะผู้รับผิดชอบข้อมูลดูบันทึกเหตุการณ์ได้');
+  const rows = db.prepare('SELECT id, at, user, role, action, detail FROM audit_log ORDER BY id DESC LIMIT 200').all();
+  return ok({ events: rows.map((r) => ({ ...r, detail: JSON.parse(r.detail) })) });
+}
+
+/**
+ * ตัวจัดการคำขอหลัก แยกจาก http เพื่อให้ทดสอบได้โดยไม่เปิดพอร์ต
+ * @returns {{status: number, body: object}}
+ */
+export function handle(db, { method, path, query, headers, body }) {
+  if (method === 'GET' && path === '/api/health') return ok({ ok: true });
+
+  if (method === 'GET' && path === '/api/meta') {
+    const meta = JSON.parse(db.prepare("SELECT value FROM kv WHERE key = 'meta'").get().value);
+    const categories = JSON.parse(db.prepare("SELECT value FROM kv WHERE key = 'categories'").get().value);
+    return ok({ meta, categories });
+  }
+
+  const user = authenticate(headers);
+  if (!user) return fail(401, 'ต้องเข้าสู่ระบบ');
+
+  if (method === 'GET' && path === '/api/dataset') return datasetFor(db);
+  if (method === 'GET' && path === '/api/periods') return periodsFor(db);
+
+  if (method === 'GET' && path === '/api/units') {
+    return ok({ units: db.prepare('SELECT data FROM units ORDER BY id').all().map((r) => JSON.parse(r.data)) });
+  }
+
+  if (method === 'GET' && path === '/api/metrics') {
+    const list = db.prepare('SELECT data FROM metrics ORDER BY id').all().map((r) => JSON.parse(r.data));
+    return ok({ metrics: list.filter((m) => canViewMetric(user.role, m)) });
+  }
+
+  if (method === 'GET' && path === '/api/cells') return cellsFor(db, user, query);
+  if (method === 'GET' && path === '/api/records') return recordsFor(db, user, query);
+  if (method === 'GET' && path === '/api/entries') return entriesFor(db, user, query);
+  if (method === 'GET' && path === '/api/entries/history') return historyFor(db, user, query);
+  if (method === 'PUT' && path === '/api/entries') return putEntries(db, user, body);
+  if (method === 'GET' && path === '/api/conflicts') return conflictsFor(db, user);
+
+  const decision = path.match(/^\/api\/conflicts\/([^/]+)\/decision$/);
+  if (decision && method === 'PUT') return decide(db, user, decodeURIComponent(decision[1]), body);
+  if (decision && method === 'DELETE') return undecide(db, user, decodeURIComponent(decision[1]));
+
+  if (method === 'GET' && path === '/api/audit') return auditLog(db, user);
+
+  const lock = path.match(/^\/api\/periods\/(\d{4}-\d{2})\/(lock|unlock)$/);
+  if (lock && method === 'POST') {
+    if (user.role !== 'data') return fail(403, 'เฉพาะผู้รับผิดชอบข้อมูลล็อกงวดได้');
+    const period = lock[1];
+    const locked = lock[2] === 'lock' ? 1 : 0;
+    db.prepare(
+      `INSERT INTO periods (period, locked, locked_by, locked_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(period) DO UPDATE SET locked = excluded.locked, locked_by = excluded.locked_by, locked_at = excluded.locked_at`,
+    ).run(period, locked, user.user, new Date().toISOString());
+    audit(db, user, locked ? 'period.lock' : 'period.unlock', { period });
+    return ok({ period, locked });
+  }
+
+  return fail(404, 'ไม่พบเส้นทาง');
+}
