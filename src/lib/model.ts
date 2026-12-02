@@ -265,7 +265,7 @@ export const ROLES: { id: RoleId; label: string; detail: string }[] = [
 ];
 
 export function canViewMetric(role: RoleId, metric: Metric): boolean {
-  return role === 'data' || metric.category !== 'quality';
+  return metric.category !== 'quality' || role === 'data' || role === 'exec';
 }
 
 export interface DisplayValue {
@@ -307,7 +307,7 @@ export function nowLabel(): string {
   return `${date} ${time}`;
 }
 
-export const MONTHLY_2026 = periodRange('2026-01', META.coverageEnd);
+export const MONTHLY_2026 = periodRange(`${META.coverageStart.slice(0, 4)}-01`, META.coverageEnd);
 
 /** ทุกงวดรายเดือนที่มีในฐานข้อมูลกลาง ตั้งแต่ historyStart ถึง coverageEnd */
 export const ALL_PERIODS = periodRange(META.historyStart, META.coverageEnd);
@@ -318,7 +318,7 @@ export function applyDataset(next: Dataset): void {
   rebuildRowMap();
   Object.assign(DATA.meta, next.meta);
   DATA.sources.splice(0, DATA.sources.length, ...next.sources);
-  const monthly = periodRange('2026-01', DATA.meta.coverageEnd);
+  const monthly = periodRange(`${DATA.meta.coverageStart.slice(0, 4)}-01`, DATA.meta.coverageEnd);
   MONTHLY_2026.splice(0, MONTHLY_2026.length, ...monthly);
   const all = periodRange(DATA.meta.historyStart, DATA.meta.coverageEnd);
   ALL_PERIODS.splice(0, ALL_PERIODS.length, ...all);

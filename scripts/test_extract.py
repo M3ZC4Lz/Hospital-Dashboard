@@ -142,6 +142,7 @@ class QualityChecksTests(unittest.TestCase):
             "er-equal-values",
             "rate-recompute",
             "pending-definitions",
+            "trend-outliers",
         }
         self.assertTrue(required <= ids, f"ขาดตัวตรวจ: {required - ids}")
 
@@ -156,6 +157,15 @@ class QualityChecksTests(unittest.TestCase):
                     self.assertIn(meta["unit"], UNITS)
                     self.assertIn(meta["metric"], METRICS)
         self.assertEqual(len(all_keys), len(set(all_keys)), "คีย์รายการขัดแย้งต้องไม่ซ้ำ")
+
+    def test_trend_outliers_are_informational(self):
+        by_id = {c["id"]: c for c in QUALITY["checks"]}
+        check = by_id["trend-outliers"]
+        self.assertEqual(check["severity"], "info")
+        self.assertEqual(len(check["items"]), len(check["metas"]))
+        for item in check["items"]:
+            self.assertEqual(len(item), 7, "คอลัมน์ของ trend-outliers ต้องครบ 7")
+            self.assertIn("ตรวจ", item[6])
 
     def test_known_conflicts_are_detected(self):
         by_id = {c["id"]: c for c in QUALITY["checks"]}

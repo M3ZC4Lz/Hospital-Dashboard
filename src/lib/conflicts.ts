@@ -181,6 +181,7 @@ export const INFORMATIONAL_CHECK_IDS = new Set([
   'ward4-conflict',
   'rate-recompute',
   'suspicious-zero',
+  'trend-outliers',
 ]);
 
 export function isBlockingConflict(conflict: ConflictItem): boolean {

@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
-"""ETL: อ่านไฟล์รายงานสถิติฝ่ายการพยาบาล 2569 -> ข้อมูลกลาง + รายงานคุณภาพข้อมูล
+"""ETL: อ่านไฟล์รายงานสถิติฝ่ายการพยาบาล -> ข้อมูลกลาง + รายงานคุณภาพข้อมูล
 
 รูปแบบข้อมูลกลาง: หนึ่งแถวต่อ ช่วงเวลา x หน่วยงาน x ตัวชี้วัด
 ไม่นำเข้าคอลัมน์ "รวม" หรือชีตสรุปเป็นข้อมูลต้นทาง (ใช้เป็นตัวตรวจเทียบเท่านั้น)
+
+เลือกไฟล์/ปีได้โดยไม่ต้องแก้โค้ด:
+  python scripts/extract.py --source "ไฟล์ปี2570.xlsx" --year 2570
+  SOURCE_XLSX=... DATA_CE_YEAR=2027 python scripts/extract.py
 """
 from __future__ import annotations
 
+import argparse
 import calendar
 import hashlib
 import json
+import os
 import re
+import statistics
 import sys
 from pathlib import Path
 
@@ -21,12 +28,23 @@ for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(encoding="utf-8")
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "สถิติรายงานประจำเดือนฝ่ายการปี2569.xlsx"
+DEFAULT_SOURCE = ROOT / "สถิติรายงานประจำเดือนฝ่ายการปี2569.xlsx"
+
+
+def _cli_args():
+    parser = argparse.ArgumentParser(description="สกัดข้อมูลจากไฟล์ Excel รายเดือน")
+    parser.add_argument("--source", help="พาธไฟล์ .xlsx (ค่าเริ่มต้น: ไฟล์ปี 2569 ที่ root)")
+    parser.add_argument("--year", type=int, help="ปี พ.ศ. ของข้อมูล เช่น 2570")
+    return parser.parse_args()
+
+
+_ARGS = _cli_args()
+SRC = Path(_ARGS.source) if _ARGS.source else Path(os.environ.get("SOURCE_XLSX", DEFAULT_SOURCE))
+DATA_YEAR = _ARGS.year or int(os.environ.get("DATA_YEAR", "2569"))
+CE_YEAR = DATA_YEAR - 543
 OUT = ROOT / "src" / "data"
-IMPORTED_AT = "2026-11-19"
-DATA_VERSION = "v2569.1"
-DATA_YEAR = 2569
-CE_YEAR = 2026
+IMPORTED_AT = os.environ.get("DATA_IMPORTED_AT", "2026-11-19")
+DATA_VERSION = os.environ.get("DATA_VERSION", f"v{DATA_YEAR}.1")
 
 MONTHS_FULL = [
     "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
@@ -87,6 +105,28 @@ def fmt(n) -> str:
 
 def period(year: int, month_index: int) -> str:
     return f"{year:04d}-{month_index + 1:02d}"
+
+
+def trend_flags(series):
+    """หาค่าที่ผิดปกติเทียบค่ามัธยฐาน 6 งวดก่อน (robust MAD)
+
+    series: list[(period, value|None)] เรียงตามเวลา
+    คืน list[(period, value, median, spread)] เฉพาะจุดที่เบี่ยงเกิน 3.5 เท่าของ MAD
+    """
+    flags = []
+    for i, (per, val) in enumerate(series):
+        if val is None:
+            continue
+        prior = [v for _, v in series[max(0, i - 6):i] if v is not None]
+        if len(prior) < 4:
+            continue
+        med = statistics.median(prior)
+        mad = statistics.median([abs(v - med) for v in prior])
+        spread = max(mad * 1.4826, abs(med) * 0.02, 0.5)
+        diff = val - med
+        if abs(diff) > 3.5 * spread and abs(diff) > max(2.0, abs(med) * 0.25):
+            flags.append((per, val, med, spread))
+    return flags
 
 
 # ---------------------------------------------------------------------------
@@ -1406,6 +1446,33 @@ add_check(
     [[m["name"], m["unit"], m["agg"], m["definition"]] for m in pending_metrics],
 )
 
+# 6.14 ค่าที่เบี่ยงจากแนวโน้มของหน่วยมากผิดปกติ (ตรวจเชิงสถิติ)
+trend_items = []
+trend_metas = []
+for unit_info in UNITS:
+    unit_id = unit_info["id"]
+    metric_ids = sorted({m for (u, m, _p) in row_index if u == unit_id})
+    for mid in metric_ids:
+        series = [(period(CE_YEAR, mi), idx(unit_id, mid, period(CE_YEAR, mi))) for mi in range(10)]
+        for per, val, med, spread in trend_flags(series):
+            mi = int(per.split("-")[1]) - 1
+            trend_items.append([
+                meta_name(mid), unit_id, f"{MONTHS_SHORT[mi]} {DATA_YEAR}",
+                fmt(val), fmt(round(med, 2)), f"±{fmt(round(3.5 * spread, 2))}",
+                "เบี่ยงจากแนวโน้มเดิมอย่างมีนัยสำคัญ — ตรวจกับหน่วยงานก่อนใช้",
+            ])
+            trend_metas.append({"unit": unit_id, "metric": mid, "period": per})
+add_check(
+    "trend-outliers",
+    "ค่าที่เบี่ยงจากแนวโน้มผิดปกติ",
+    "ใช้ค่ามัธยฐานและส่วนเบี่ยงเบนสัมบูรณ์มัธยฐาน (MAD) ของ 6 งวดก่อนหน้า เป็นตัวเทียบ เพื่อจับค่าที่ดูสมเหตุสมผลแต่ต่างจากพฤติกรรมเดิมของหน่วยนั้น ไม่ได้แปลว่าค่าผิดเสมอ",
+    "info",
+    "ตรวจอัตโนมัติ: เบี่ยงเกิน 3.5 เท่าของ MAD และเกิน 25% ของค่ากลาง",
+    ["ตัวชี้วัด", "หน่วยงาน", "งวด", "ค่าที่รายงาน", "ค่ามัธยฐานก่อนหน้า", "เกณฑ์", "ผล"],
+    trend_items,
+    trend_metas,
+)
+
 # ---------------------------------------------------------------------------
 # เขียนไฟล์
 # ---------------------------------------------------------------------------
@@ -1466,7 +1533,7 @@ dataset = {
 # แต่ยังคงรายการตรวจไว้ในหน้า Quality เพื่อให้ตรวจย้อนหลัง
 INFORMATIONAL_CHECKS = {
     "month-values", "quarter-conflicts", "quarter-summary-errors", "subitem-overflow", "ward4-conflict",
-    "rate-recompute", "suspicious-zero",
+    "rate-recompute", "suspicious-zero", "trend-outliers",
 }
 for check in checks:
     if check["id"] in INFORMATIONAL_CHECKS:
