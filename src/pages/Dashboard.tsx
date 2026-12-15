@@ -5,7 +5,6 @@ import { DataTableModal } from '../components/DataTableModal';
 import { WardMetricPicker } from '../components/WardMetricPicker';
 import { copyText, readTableQuery } from '../lib/tableQuery';
 import type { DataQuery } from '../lib/tableQuery';
-import { Icon } from '../components/Icons';
 import type { IconName } from '../components/Icons';
 import { QUALITY, blockingUnresolved, relatedUnresolved, useConflictRegistry } from '../lib/conflicts';
 import {
@@ -40,10 +39,7 @@ import { TrendPanel } from '../components/TrendPanel';
 import { DeptPanel } from '../components/DeptPanel';
 import { WardPanel } from '../components/WardPanel';
 import { QualityPanel } from '../components/QualityPanel';
-import { FinancePanel } from '../components/FinancePanel';
 import { AlertPanel } from '../components/AlertPanel';
-import { SourcesPanel } from '../components/SourcesPanel';
-import { DataTablePanel } from '../components/DataTablePanel';
 import { AdmissionPanel, BedCompositionPanel, GaugePanel, HeatmapPanel } from '../components/WardCompareBedPanels';
 import { OpdPanel } from '../components/OpdPanel';
 import { IpdPanel } from '../components/IpdPanel';
@@ -64,12 +60,12 @@ type Tone = 'blue' | 'cyan' | 'green' | 'orange' | 'violet' | 'red';
 
 type ViewId = 'all' | 'exec' | 'ops' | 'deep' | 'risk';
 
-const VIEWS: { id: ViewId; label: string; hint: string }[] = [
-  { id: 'all', label: 'ทั้งหมด', hint: 'ทุกแผง' },
-  { id: 'exec', label: 'ผู้บริหาร', hint: 'KPI แนวโน้ม และสรุปเตือน' },
-  { id: 'ops', label: 'ปฏิบัติการ', hint: 'ปริมาณงานรายหน่วย และประสิทธิภาพ' },
-  { id: 'deep', label: 'เจาะลึก', hint: 'หอผู้ป่วย เปรียบเทียบปี และฤดูกาล' },
-  { id: 'risk', label: 'ความเสี่ยง', hint: 'คุณภาพ อัตราผลลัพธ์ และแหล่งข้อมูล' },
+const VIEWS: { id: ViewId; label: string }[] = [
+  { id: 'all', label: 'ทั้งหมด' },
+  { id: 'exec', label: 'ผู้บริหาร' },
+  { id: 'ops', label: 'ปฏิบัติการ' },
+  { id: 'deep', label: 'เจาะลึก' },
+  { id: 'risk', label: 'ความเสี่ยง' },
 ];
 
 function readView(): ViewId {
@@ -84,13 +80,26 @@ function Part({ views, view, children }: { views: ViewId[]; view: ViewId; childr
 
 export default function Dashboard({ role, threshold, presenting, togglePresenting }: Props) {
   const initialView = useMemo(readDashboardView, []);
+  const initialSelection = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('unit') || !initialView.unitFilter.length) return initialView.unitId;
+    return initialView.unitFilter[0];
+  }, [initialView]);
   const [view, setView] = useState<ViewId>(readView);
   const [from, setFrom] = useState(initialView.from);
   const [to, setTo] = useState(initialView.to);
-  const [metricId, setMetricId] = useState(initialView.metricId);
-  const [unitId, setUnitId] = useState(initialView.unitId);
+  const [metricId, setMetricId] = useState(() => {
+    if (initialSelection === initialView.unitId) return initialView.metricId;
+    const allowed = metricsForUnit(initialSelection, role);
+    return allowed.some((m) => m.id === initialView.metricId)
+      ? initialView.metricId
+      : allowed[0]?.id ?? initialView.metricId;
+  });
+  const [unitId, setUnitId] = useState(initialSelection);
   const [category, setCategory] = useState(initialView.category);
-  const [unitFilter, setUnitFilter] = useState<string[]>(initialView.unitFilter);
+  const [unitFilter, setUnitFilter] = useState<string[]>(() =>
+    initialSelection === 'HOSP' ? [] : [initialSelection],
+  );
   const [viewCopied, setViewCopied] = useState<boolean | null>(null);
   const [selectedPeriod, setSelectedPeriod] = useState<string | null>(null);
   const [dataQuery, setDataQuery] = useState<DataQuery | null>(readTableQuery);
@@ -145,6 +154,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
   useEffect(() => {
     if (!canViewMetric(role, metric)) {
       setUnitId('HOSP');
+      setUnitFilter([]);
       setMetricId('hosp_visitors_visit');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -171,6 +181,9 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
   const inpDeltaMo = deltaFor('hosp_inpatients', ['HOSP'], [last], 'sum');
 
   const visitsDelta = deltaFor('hosp_visitors_visit', ['HOSP'], periods, 'sum');
+  const rangeNote =
+    periods.length > 1 ? `${periodShort(periods[0])}–${periodShort(last)}` : periodLabel(last);
+  const latestNote = periodLabel(last);
 
   const tiles: {
     id: string;
@@ -193,7 +206,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       unit: 'ครั้ง',
       metricId: 'hosp_visitors_visit',
       unitId: 'HOSP',
-      note: `จาก ${periods.length} เดือน · ภาพรวมโรงพยาบาล`,
+      note: rangeNote,
       delta: visitsDelta
         ? { pct: visitsDelta.pct, label: `เทียบปี ${Number(visitsDelta.baseYear.slice(0, 4)) + 543}` }
         : null,
@@ -207,21 +220,21 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       unit: 'คน',
       metricId: 'hosp_inpatients',
       unitId: 'HOSP',
-      note: `${periodLabel(last)} · ไม่รวมข้ามเดือน`,
+      note: latestNote,
       delta: inpDeltaMo
-        ? { pct: inpDeltaMo.pct, label: `เทียบเดือน ${periodLabel(inpDeltaMo.baseYear)}` }
+        ? { pct: inpDeltaMo.pct, label: `เทียบเดือน ${periodShort(inpDeltaMo.baseYear)}` }
         : null,
     },
     {
       id: 'er',
       icon: 'ambulance',
       tone: 'red',
-      label: 'ผู้ป่วยฉุกเฉิน ER',
+      label: 'ผู้ป่วย ER',
       value: nf(erLast),
       unit: 'คน',
       metricId: 'service_person',
       unitId: 'ER',
-      note: `${periodLabel(last)} · รับไว้รักษา ${nf(erAdmitLast)} คน`,
+      note: latestNote,
     },
     {
       id: 'admit',
@@ -232,7 +245,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       unit: 'ครั้ง',
       metricId: 'new_admit',
       unitId: 'ALL',
-      note: 'NS, W.5, W.6',
+      note: rangeNote,
     },
     {
       id: 'beddays',
@@ -243,7 +256,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       unit: 'วัน',
       metricId: 'ward_bed_days',
       unitId: 'ALL',
-      note: 'NS, W.4, W.5, W.6, ICU',
+      note: rangeNote,
     },
     {
       id: 'kt',
@@ -254,18 +267,18 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       unit: 'ครั้ง',
       metricId: 'kt_sessions',
       unitId: 'KT',
-      note: 'ฟอกเลือด / รับบริการ',
+      note: rangeNote,
     },
     {
       id: 'errate',
       icon: 'percent',
       tone: 'orange',
-      label: 'อัตรารับ ER เข้ารักษา',
+      label: 'อัตรารับไว้รักษา ER',
       value: erRateLast === null ? '—' : nf(erRateLast, 1),
       unit: '%',
       metricId: 'er_admit_specialty',
       unitId: 'ER',
-      note: `${periodLabel(last)} · Admit ÷ ผู้ป่วย ER`,
+      note: latestNote,
     },
     {
       id: 'revisit',
@@ -276,9 +289,63 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       unit: '%',
       metricId: 'revisit_24h',
       unitId: 'OPD2',
-      note: `${nf(revisitLast)} ครั้ง ÷ ${nf(opd2LastValue)} คน · ต.ค.`,
+      note: latestNote,
     },
   ];
+
+  const selectedUnitId = unitFilter.length === 1 ? unitFilter[0] : null;
+  const selectedUnit = selectedUnitId
+    ? DATA.units.find((u) => u.id === selectedUnitId)
+    : undefined;
+  const unitTileIcons: IconName[] = ['users', 'bed', 'enter', 'clock', 'drop', 'percent', 'chart', 'ambulance'];
+  const unitTileTones: Tone[] = ['blue', 'cyan', 'green', 'orange', 'violet', 'red'];
+  const unitTiles: typeof tiles = selectedUnitId
+    ? metricsForUnit(selectedUnitId, role).slice(0, 8).map((m, i) => {
+        const periodRows = periods.map((p) => cell(selectedUnitId, m.id, p));
+        const nums = periodRows
+          .map((r) => (r && r[3] !== null ? r[3] : null))
+          .filter((v): v is number => v !== null);
+        const base = {
+          id: `unit-${m.id}`,
+          icon: unitTileIcons[i % unitTileIcons.length],
+          tone: unitTileTones[i % unitTileTones.length],
+          label: m.name,
+          metricId: m.id,
+          unitId: selectedUnitId,
+        };
+        if (m.agg === 'sum') {
+          if (!nums.length) {
+            const missing = periodRows.find((r) => !r || r[3] === null);
+            return { ...base, value: '—', unit: '', note: statusLabel(missing?.[4] ?? 'awaiting') };
+          }
+          const shown = aggregateDisplay(m, nums, threshold);
+          return {
+            ...base,
+            value: shown.text,
+            unit: shown.text === 'ปกปิด' ? '' : m.unit,
+            note: rangeNote,
+          };
+        }
+        const latestRow = periodRows[periodRows.length - 1];
+        const value = latestRow && latestRow[3] !== null ? latestRow[3] : null;
+        if (value === null) {
+          return {
+            ...base,
+            value: '—',
+            unit: '',
+            note: statusLabel(latestRow?.[4] ?? 'awaiting'),
+          };
+        }
+        const shown = display(m, value, latestRow![4], threshold);
+        return {
+          ...base,
+          value: shown.text,
+          unit: m.unit,
+          note: latestNote,
+        };
+      })
+    : [];
+  const kpiTiles = selectedUnitId ? unitTiles : tiles;
 
   const deptItems = DEPT_UNITS.map((d) => ({
     id: d.unit,
@@ -347,8 +414,8 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
   const opd1AdmitRate = opd1Admit !== null && opd1 ? (opd1Admit / opd1) * 100 : null;
   const icuShare = bedDays ? (icuBedDays.total / bedDays) * 100 : null;
   const gaugeItems = [
-    { id: 'er', label: 'ER admit rate', value: erRateLast, note: 'รับไว้รักษา ÷ ผู้ป่วย ER', color: '#115e59', onClick: openTable('ER', 'er_admit_specialty') },
-    { id: 'opd1', label: 'OPD 1 admit rate', value: opd1AdmitRate, note: 'Admit ÷ ผู้ป่วย OPD 1', color: '#0f766e', onClick: openTable('OPD1', 'opd1_admit_specialty') },
+    { id: 'er', label: 'อัตรารับไว้รักษา ER', value: erRateLast, note: 'รับไว้รักษา ÷ ผู้ป่วย ER', color: '#115e59', onClick: openTable('ER', 'er_admit_specialty') },
+    { id: 'opd1', label: 'อัตรารับไว้รักษา OPD 1', value: opd1AdmitRate, note: 'รับไว้รักษา ÷ ผู้ป่วย OPD 1', color: '#0f766e', onClick: openTable('OPD1', 'opd1_admit_specialty') },
     { id: 'icu', label: 'สัดส่วนวันนอน ICU', value: icuShare, note: 'ICU ÷ วันนอนรวม', color: '#5eead4', onClick: openTable('ICU', 'icu_bed_days') },
   ];
 
@@ -442,7 +509,6 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
     { id: 'pediatric', label: 'กุมารเวชกรรม', value: latest('ER', 'er_pediatric') ?? 0 },
     { id: 'accident', label: 'อุบัติเหตุ', value: latest('ER', 'er_accident') ?? 0 },
   ].filter((d) => d.value > 0);
-  const erSubTotal = errAdmissions.reduce((a, d) => a + d.value, 0);
 
   const unresolvedHigh = blockingUnresolved(registry, 'high').length;
   const w4Check = QUALITY.checks.find((c) => c.id === 'ward4-conflict');
@@ -461,7 +527,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
   const missingRates = rateValues.filter((r) => r.value === null);
   const rateMissing = missingRates.length;
 
-  const alerts: { tone: string; title: string; detail: string; action: string }[] = [
+  const allAlerts: { tone: string; title: string; detail: string; action: string }[] = [
     {
       tone: unresolvedHigh ? 'red' : 'green',
       title: unresolvedHigh ? 'รายการขัดแย้งที่บล็อกการเผยแพร่' : 'ไม่มีรายการขัดแย้งที่บล็อกการเผยแพร่',
@@ -524,20 +590,12 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           action: 'แสดงเป็น “รอส่ง” ไม่ใช่ศูนย์',
         }]
       : []),
-    {
-      tone: 'info',
-      title: 'ยังไม่มีข้อมูลเวลารอ / บุคลากร / การเงิน',
-      detail: 'ต้องเพิ่มแหล่งข้อมูลหรือแบบฟอร์มบันทึก',
-      action: 'อยู่ในแผนระยะถัดไป',
-    },
   ];
-
-  const sourceRows = DATA.sources.map((s, i) => ({
-    ...s,
-    rows: DATA.rows.filter((r) => r[5] === i).length,
-  }));
-  const primarySources = sourceRows.filter((s) => s.role === 'primary');
-  const referenceSources = sourceRows.filter((s) => s.role === 'reference');
+  const toneRank: Record<string, number> = { red: 0, amber: 1, green: 2, info: 3 };
+  const alertCount = allAlerts.filter((a) => a.tone === 'red' || a.tone === 'amber').length;
+  const alerts = [...allAlerts]
+    .sort((a, b) => (toneRank[a.tone] ?? 9) - (toneRank[b.tone] ?? 9))
+    .slice(0, 3);
 
   const rows = useMemo(() => {
     const units = unitFilter.length ? unitFilter : unitsWithMetric(metric.id);
@@ -606,6 +664,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
 
   const handleUnitChange = (id: string) => {
     setUnitId(id);
+    setUnitFilter(id === 'HOSP' ? [] : [id]);
     setSelectedPeriod(null);
     const allowed = metricsForUnit(id, role);
     const filtered = category === 'all' ? allowed : allowed.filter((m) => m.category === category);
@@ -658,111 +717,95 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         <span>{META.dataVersion} · นำเข้า {dateLabel(META.importedAt)} · ผู้ใช้ {roleLabel} · พิมพ์เมื่อ {nowLabel()}</span>
       </div>
 
-      <header className="hero">
-        <div className="hero-top">
-          <div className="hero-brand">
-            <div className="hero-logo">
-              <Icon name="building" size={26} />
-            </div>
-            <div>
-              <div className="hero-en">
-                HOSPITAL <span>MANAGEMENT DASHBOARD</span>
-              </div>
-              <div className="hero-th">แดชบอร์ดบริหารจัดการโรงพยาบาล</div>
-            </div>
+      <div className="dash-toolbar no-print">
+        <div className="dash-toolbar-row">
+          <div className="filters inline">
+            <label className="field">
+              <span>ตั้งแต่</span>
+              <select value={from} onChange={(e) => { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value); }}>
+                {MONTHLY_2026.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span>ถึง</span>
+              <select value={to} onChange={(e) => { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value); }}>
+                {MONTHLY_2026.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span>หมวด</span>
+              <select
+                value={category}
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  if (e.target.value !== 'all' && metric.category !== e.target.value) {
+                    const next = metricsForUnit(unitId, role).find((m) => m.category === e.target.value);
+                    if (next) setMetricId(next.id);
+                  }
+                }}
+              >
+                <option value="all">ทุกหมวด</option>
+                {Object.entries(DATA.categories)
+                  .filter(([id]) => id !== 'quality' || role === 'data')
+                  .map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
           </div>
-          <div className="hero-side">
-            <div className="hero-meta">
-              <Icon name="calendar" size={14} /> {periodLabel(from)} – {periodLabel(to)}
-            </div>
-            <div className="hero-meta">
-              <Icon name="building" size={14} /> {META.department} · ข้อมูลรวม ไม่มีข้อมูลรายบุคคล
-            </div>
-            <div className="hero-version">
-              {META.dataVersion} · อัปเดต {dateLabel(META.importedAt)}
-            </div>
+          <div className="page-actions">
+            <button type="button" className="btn" onClick={togglePresenting}>
+              {presenting ? 'ออกจากโหมดนำเสนอ' : 'โหมดนำเสนอ'}
+            </button>
+            <button type="button" className="btn" onClick={copyView}>
+              {viewCopied === null ? 'คัดลอกลิงก์' : viewCopied ? 'คัดลอกแล้ว' : 'คัดลอกไม่สำเร็จ'}
+            </button>
+            <button type="button" className="btn" onClick={() => window.print()} title="เปิดหน้าต่างพิมพ์ — เลือก “บันทึกเป็น PDF” เพื่อส่งออก">พิมพ์ / บันทึก PDF</button>
+            <button type="button" className="btn primary" onClick={exportCsv}>ส่งออก CSV</button>
           </div>
         </div>
-      </header>
-
-      <div className="dash-toolbar no-print">
-        <div className="filters inline">
-          <label className="field">
-            <span>ตั้งแต่</span>
-            <select value={from} onChange={(e) => { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value); }}>
-              {MONTHLY_2026.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            <span>ถึง</span>
-            <select value={to} onChange={(e) => { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value); }}>
-              {MONTHLY_2026.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            <span>หมวด</span>
-            <select
-              value={category}
-              onChange={(e) => {
-                setCategory(e.target.value);
-                if (e.target.value !== 'all' && metric.category !== e.target.value) {
-                  const next = metricsForUnit(unitId, role).find((m) => m.category === e.target.value);
-                  if (next) setMetricId(next.id);
-                }
-              }}
+        <div className="field unit-filter">
+          <span>หน่วยงาน</span>
+          <div className="chips">
+            <button
+              type="button"
+              className={`chip${selectedUnitId === null ? ' active' : ''}`}
+              onClick={() => handleUnitChange('HOSP')}
+              aria-pressed={selectedUnitId === null}
             >
-              <option value="all">ทุกหมวด</option>
-              {Object.entries(DATA.categories)
-                .filter(([id]) => id !== 'quality' || role === 'data')
-                .map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </select>
-          </label>
-          <div className="field grow">
-            <span>หน่วยงาน (กรองตาราง)</span>
-            <div className="chips">
-              <button type="button" className={`chip${unitFilter.length === 0 ? ' active' : ''}`} onClick={() => setUnitFilter([])}>
-                ทุกหน่วยงาน
-              </button>
-              {DATA.units.filter((u) => u.id !== 'HOSP').map((u) => (
+              ทุกหน่วยงาน
+            </button>
+            {DATA.units.filter((u) => u.id !== 'HOSP').map((u) => {
+              const active = selectedUnitId === u.id;
+              return (
                 <button
                   key={u.id}
                   type="button"
-                  className={`chip${unitFilter.includes(u.id) ? ' active' : ''}`}
-                  onClick={() => setUnitFilter((prev) => (prev.includes(u.id) ? prev.filter((x) => x !== u.id) : [...prev, u.id]))}
-                  aria-pressed={unitFilter.includes(u.id)}
+                  className={`chip${active ? ' active' : ''}`}
+                  onClick={() => handleUnitChange(active ? 'HOSP' : u.id)}
+                  aria-pressed={active}
                 >
                   {u.short}
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
-        </div>
-        <div className="page-actions">
-          <button type="button" className="btn" onClick={togglePresenting}>
-            {presenting ? 'ออกจากโหมดนำเสนอ' : 'โหมดนำเสนอ'}
-          </button>
-          <button type="button" className="btn" onClick={copyView}>
-            {viewCopied === null ? 'คัดลอกลิงก์มุมมอง' : viewCopied ? 'คัดลอกลิงก์แล้ว' : 'คัดลอกไม่สำเร็จ'}
-          </button>
-          <button type="button" className="btn" onClick={() => window.print()} title="เปิดหน้าต่างพิมพ์ — เลือก “บันทึกเป็น PDF” เพื่อส่งออก">พิมพ์ / บันทึก PDF</button>
-          <button type="button" className="btn primary" onClick={exportCsv}>ส่งออก CSV</button>
         </div>
       </div>
 
       {related.length ? (
         <div className="notice warn">
-          <strong>มีข้อมูลที่ยังรอการยืนยัน {related.length} รายการในตัวชี้วัด/หน่วยงานนี้</strong>
-          <span>ค่าที่ขัดแย้งระหว่างชีตต้องได้รับการยืนยันที่หน้า “คุณภาพข้อมูล” ก่อนนำไปเผยแพร่ · ตัวอย่าง: {related[0].checkTitle}</span>
+          <strong>มีข้อมูลรอยืนยัน {related.length} รายการ</strong>
+          <span>ตรวจที่หน้าคุณภาพข้อมูลก่อนเผยแพร่ · {related[0].checkTitle}</span>
         </div>
       ) : null}
       {metric.status === 'pending' ? (
         <div className="notice warn">
-          <strong>นิยามยังรอตรวจสอบ:</strong> {metric.name} — {metric.definition}
+          <strong>นิยามยังรอตรวจสอบ:</strong> {metric.name}
         </div>
       ) : null}
       {unitId === 'W4' ? (
         <div className="notice warn">
-          <strong>การเปลี่ยนแปลงหน่วยงาน:</strong> W.4 เปิดบริการ มิ.ย. 2569 ข้อมูลก่อนหน้าเป็น “ไม่เกี่ยวข้อง” ไม่ใช่ศูนย์
+          <strong>W.4 เปิดบริการ มิ.ย. 2569</strong>
+          <span>ข้อมูลก่อนหน้าเป็น “ไม่เกี่ยวข้อง” ไม่ใช่ศูนย์</span>
         </div>
       ) : null}
 
@@ -774,24 +817,20 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
             role="tab"
             aria-selected={view === v.id}
             className={`view-tab${view === v.id ? ' active' : ''}`}
-            title={v.hint}
             onClick={() => setView(v.id)}
           >
             {v.label}
           </button>
         ))}
-        <span className="view-attention">
-          {alerts.filter((a) => a.tone === 'red' || a.tone === 'amber').length} รายการต้องตรวจ
-        </span>
-        <span className="view-hint">{VIEWS.find((v) => v.id === view)?.hint}</span>
+        <span className="view-attention">{alertCount} รายการต้องตรวจ</span>
       </div>
 
       <div className="dash-grid">
         <Part views={['exec', 'ops']} view={view}>
         <KpiPanel
-          tiles={tiles}
+          title={selectedUnit ? `ตัวชี้วัดแผนก ${selectedUnit.short}` : 'ภาพรวมตัวชี้วัดโรงพยาบาล'}
+          tiles={kpiTiles}
           periodCount={periods.length}
-          roleLabel={roleLabel}
           onOpen={(unitId, metricId) => setDataQuery({ unitId, metricId, period: last })}
         />
         </Part>
@@ -822,9 +861,9 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         <DeptPanel
           last={last}
           items={deptItems}
-          selectedId={unitFilter.length === 1 ? unitFilter[0] : null}
+          selectedId={selectedUnitId}
           onSelect={(id) => {
-            setUnitFilter([id]);
+            handleUnitChange(id);
             const dept = DEPT_UNITS.find((d) => d.unit === id);
             if (dept) setDataQuery({ unitId: id, metricId: dept.metric, period: last });
           }}
@@ -864,7 +903,6 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           erAdmitLast={erAdmitLast}
           erRateLast={erRateLast}
           errAdmissions={errAdmissions}
-          erSubTotal={erSubTotal}
           onOpen={(metricId) => setDataQuery({ unitId: 'ER', metricId, period: last })}
         />
         </Part>
@@ -934,8 +972,6 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
 
         <Part views={['risk']} view={view}>
         <RateGroupPanel
-          num={18}
-          en="DEVICE-ASSOCIATED INFECTION RATES"
           group="icu"
           periods={periods}
           role={role}
@@ -946,8 +982,6 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
 
         <Part views={['deep', 'risk']} view={view}>
         <RateGroupPanel
-          num={19}
-          en="IPD OUTCOME RATES"
           group="ipd"
           periods={periods}
           role={role}
@@ -959,8 +993,6 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
 
         <Part views={['deep']} view={view}>
         <RateGroupPanel
-          num={20}
-          en="OBSTETRIC & NEWBORN RATES"
           group="ob"
           periods={periods}
           role={role}
@@ -972,7 +1004,6 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
 
         <Part views={['deep']} view={view}>
         <SeasonalityPanel
-          num={21}
           periods={periods}
           unitId={unitId}
           unitShort={unit.short}
@@ -986,7 +1017,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         </Part>
 
         <Part views={['ops']} view={view}>
-        <BedOccupancyPanel num={22} periods={periods} width="w7" />
+        <BedOccupancyPanel periods={periods} width="w7" />
         </Part>
 
         <Part views={['risk']} view={view}>
@@ -1000,34 +1031,8 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         />
         </Part>
 
-        <Part views={['ops']} view={view}>
-        <FinancePanel
-          prescriptions={sum(['HOSP'], 'hosp_opd_prescriptions').total}
-          cssdPieces={sum(['CSSD'], 'cssd_wash_pieces').total}
-          onOpen={(unitId, metricId) => setDataQuery({ unitId, metricId, period: last })}
-        />
-        </Part>
-
         <Part views={['exec', 'risk']} view={view}>
         <AlertPanel alerts={alerts} />
-        </Part>
-
-        <Part views={['risk']} view={view}>
-        <SourcesPanel primarySources={primarySources} referenceSources={referenceSources} />
-        </Part>
-
-        <Part views={['deep']} view={view}>
-        <DataTablePanel
-          metric={metric}
-          rows={rows}
-          from={from}
-          to={to}
-          scopeLabel={unitFilter.length ? `กรอง ${unitFilter.map((u) => effectiveUnit(u).short).join(', ')}` : 'ทุกหน่วยงานที่มีข้อมูล'}
-          selectedPeriod={selectedPeriod}
-          threshold={threshold}
-          effectiveUnitShort={(id) => effectiveUnit(id).short}
-          onSelectRow={(unitId, period) => { setSelectedPeriod(period); setDataQuery({ unitId, metricId: metric.id, period }); }}
-        />
         </Part>
       </div>
 

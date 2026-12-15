@@ -28,7 +28,7 @@ const keyOpen = (open: () => void) => (e: ReactKeyboardEvent) => {
 export function WardPanel({ rows, onOpen }: Props) {
   return (
     <section className="panel w7">
-      <PanelHead num={7} en="WARD PERFORMANCE" th="ผลการดำเนินงานรายหอผู้ป่วย" right={<span className="panel-chip">ช่วงที่เลือก</span>} />
+      <PanelHead th="ผลการดำเนินงานรายหอผู้ป่วย" right={<span className="panel-chip">ช่วงที่เลือก</span>} />
       <div className="table-scroll flush">
         <table className="data compact">
           <thead>
@@ -65,7 +65,7 @@ export function WardPanel({ rows, onOpen }: Props) {
           </tbody>
         </table>
       </div>
-      <p className="caption">ALOS ใช้เฉพาะหอที่มีจำนวนจำหน่ายครบ · W.4/LR ยังไม่มีข้อมูลจำหน่ายที่เทียบได้</p>
+      <p className="caption">ALOS ใช้เฉพาะหอที่มีข้อมูลจำหน่ายครบ</p>
     </section>
   );
 }

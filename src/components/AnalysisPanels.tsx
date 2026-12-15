@@ -144,8 +144,6 @@ function groupDefs(values: RateValue[]): RateDef[] {
 }
 
 export function RateGroupPanel({
-  num,
-  en,
   group,
   periods,
   role,
@@ -153,8 +151,6 @@ export function RateGroupPanel({
   width = 'w7',
   chip,
 }: {
-  num: number;
-  en: string;
   group: RateGroup;
   periods: string[];
   role: RoleId;
@@ -167,28 +163,22 @@ export function RateGroupPanel({
   return (
     <section className={`panel ${width}`}>
       <PanelHead
-        num={num}
-        en={en}
         th={RATE_GROUP_LABEL[group]}
         right={<span className="panel-chip">{chip ?? 'ช่วงที่เลือก'}</span>}
       />
       <RateList rows={rows} />
       <p className="caption">
-        อัตรา = ตัวตั้ง ÷ ตัวหาร ของช่วงที่เลือก ไม่ใช่ค่าเฉลี่ยของอัตรารายเดือน · “—” คือคำนวณไม่ได้ ไม่ใช่ศูนย์ · คลิกแถวเพื่อเปิดตารางข้อมูลต้นทาง
-        {pending
-          ? ` · ${pending} อัตรายังรอยืนยันนิยามกับผู้รับผิดชอบข้อมูล (ชี้ที่แถวเพื่ออ่านสิ่งที่ต้องยืนยัน)`
-          : ' · นิยามและตัวตั้ง/ตัวหารอ้างอิงตามพจนานุกรม'}
+        อัตรา = ตัวตั้ง ÷ ตัวหาร · “—” คือคำนวณไม่ได้ ไม่ใช่ศูนย์
+        {pending ? ` · ${pending} อัตรารอยืนยันนิยาม` : ''}
       </p>
     </section>
   );
 }
 
 export function BedOccupancyPanel({
-  num,
   periods,
   width = 'w5',
 }: {
-  num: number;
   periods: string[];
   width?: 'w5' | 'w6' | 'w7';
 }) {
@@ -198,8 +188,6 @@ export function BedOccupancyPanel({
   return (
     <section className={`panel ${width}`}>
       <PanelHead
-        num={num}
-        en="BED OCCUPANCY"
         th="อัตราครองเตียงรายหอผู้ป่วย"
         right={<span className="panel-chip">{missing.length ? 'ยังขาดจำนวนเตียง' : 'เทียบกับเตียงที่เปิดใช้'}</span>}
       />
@@ -221,24 +209,20 @@ export function BedOccupancyPanel({
       ) : null}
       {missing.length ? (
         <div className="occupancy-empty">
-          <strong>ยังไม่มีจำนวนเตียงที่เปิดใช้ในไฟล์</strong>
-          <span>
-            เพิ่มจำนวนเตียงต่อหอที่ <code>src/data/benchmarks.json</code> ช่อง <code>beds</code> แล้วอัตราจะคำนวณเอง
-            (ตอนนี้ยังไม่คำนวณเพื่อไม่ให้ได้ตัวเลขที่ไม่มีที่มา)
-          </span>
-          <span className="muted-line">หอที่รอจำนวนเตียง: {missing.map((r) => r.label).join(' · ')}</span>
+          <strong>ยังไม่มีจำนวนเตียง</strong>
+          <span>ต้องเพิ่มจำนวนเตียงก่อนจึงคำนวณอัตราได้</span>
+          <span className="muted-line">รอ: {missing.map((r) => r.label).join(' · ')}</span>
         </div>
       ) : null}
       <p className="caption">
-        อัตราครองเตียง = วันนอน ÷ (จำนวนเตียง × จำนวนวันในช่วงที่เลือก)
-        {missing.length ? ' · ต้องยืนยันจำนวนเตียงกับผู้รับผิดชอบข้อมูลก่อนเผยแพร่' : ' · จำนวนเตียงอ้างอิงจาก benchmarks'}
+        อัตราครองเตียง = วันนอน ÷ (เตียง × วัน)
+        {missing.length ? ' · รอยืนยันจำนวนเตียง' : ''}
       </p>
     </section>
   );
 }
 
 export function SeasonalityPanel({
-  num,
   periods,
   unitId,
   unitShort,
@@ -246,7 +230,6 @@ export function SeasonalityPanel({
   metricName,
   onSelect,
 }: {
-  num: number;
   periods: string[];
   unitId: string;
   unitShort: string;
@@ -261,8 +244,6 @@ export function SeasonalityPanel({
   return (
     <section className="panel w6">
       <PanelHead
-        num={num}
-        en="SEASONALITY BY MONTH AND YEAR"
         th="รูปแบบตามฤดูกาลรายเดือนและรายปี"
         right={<span className="panel-chip">{metricName.length > 22 ? `${metricName.slice(0, 22)}…` : metricName}</span>}
       />
@@ -274,9 +255,7 @@ export function SeasonalityPanel({
         formatValue={(v) => nf(v)}
         label={`${metricName} ของ ${unitShort} รายเดือนและรายปี`}
       />
-      <p className="caption">
-        แถว = ปี พ.ศ. · คอลัมน์ = เดือน · ช่อง “—” คือยังไม่มีข้อมูลในช่วงนั้น ไม่ใช่ศูนย์ · คลิกช่องเพื่อเปิดตารางข้อมูล
-      </p>
+      <p className="caption">แถว = ปี · คอลัมน์ = เดือน · — = ไม่มีข้อมูล (ไม่ใช่ศูนย์)</p>
     </section>
   );
 }

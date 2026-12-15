@@ -327,9 +327,8 @@ export default function Records({ role }: Props) {
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">DATA TABLE</div>
           <h1>ตารางข้อมูล</h1>
-          <p className="page-sub">ดูค่าที่กรอกและนำเข้าได้ทั้งแบบรายหน่วยและรายรายการ</p>
+          <p className="page-sub">ดูค่าที่กรอกและนำเข้า</p>
         </div>
         <div className="page-actions">
           <span className={`pill${online ? ' strong' : ' warn'}`}>
@@ -440,7 +439,7 @@ export default function Records({ role }: Props) {
               <h2>{unit === 'all' ? 'ทุกหน่วยงาน' : units.find((u) => u.id === unit)?.name ?? unit}</h2>
               <p>
                 {unit === 'all' ? `${units.length} หน่วยงาน · ${matrixRows.length} แถว` : `${matrixRows.length} ตัวชี้วัด`}
-                {' · '}{periodLabel(from)}–{periodLabel(to)} · “—” คือไม่มีข้อมูล
+                {' · '}{from === to ? periodShort(from) : `${periodShort(from)}–${periodShort(to)}`}
               </p>
             </div>
           </div>
@@ -531,7 +530,7 @@ export default function Records({ role }: Props) {
               <h2>สำเนาไฟล์ต้นฉบับ</h2>
               <p>
                 {workbook
-                  ? `${workbook.sourceFile} · ${workbook.sheetCount} ชีต · แสดงค่าตามตำแหน่งเดิม (ค่าดิบจากไฟล์)`
+                  ? `${workbook.sourceFile} · ${workbook.sheetCount} ชีต · ค่าดิบจากไฟล์`
                   : 'กำลังโหลดไฟล์…'}
               </p>
             </div>

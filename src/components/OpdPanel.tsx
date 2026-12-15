@@ -30,7 +30,7 @@ export function OpdPanel({ last, opd1, opd2Last, opd1Admit, revisitRate, clinics
   const revisitOpen = stat('OPD2', 'revisit_24h');
   return (
     <section className="panel w5">
-      <PanelHead num={4} en="OPD FLOW" th="ผู้ป่วยนอกและอัตราสำคัญ" />
+      <PanelHead th="ผู้ป่วยนอกและอัตราสำคัญ" />
       <div className="mini-stats">
         <div className="stat-click" role="button" tabIndex={0} title="เปิดตารางข้อมูล" onClick={opd1Open} onKeyDown={keyOpen(opd1Open)}>
           <span>OPD 1</span><b>{nf(opd1)}</b><em>คน/เดือน</em>
@@ -52,7 +52,7 @@ export function OpdPanel({ last, opd1, opd2Last, opd1Admit, revisitRate, clinics
         formatValue={(v) => nf(v)}
         label="ผู้รับบริการ OPD 2 แยกคลินิก"
       />
-      <p className="caption">ยังไม่มีข้อมูลเวลารอ/ระยะเวลาบริการในชุดข้อมูลนี้ จึงยังไม่แสดงเวลาเฉลี่ย</p>
+      <p className="caption">ยังไม่มีข้อมูลเวลารอ</p>
     </section>
   );
 }

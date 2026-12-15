@@ -56,8 +56,6 @@ export function TrendPanel({
     <>
         <section className="panel w7">
           <PanelHead
-            num={2}
-            en="PATIENT VOLUME TREND"
             th="แนวโน้มจำนวนผู้รับบริการ"
             right={
               <div className="panel-controls">
@@ -111,9 +109,7 @@ export function TrendPanel({
               <b>{display(metric, selectedRow.value, selectedRow.status, threshold).text} {metric.unit}</b>
               <span className="muted">{effectiveUnitShort(selectedRow.unitId)} · {selectedRow.source} · {statusLabel(selectedRow.status)}</span>
             </div>
-          ) : (
-            <p className="caption">คลิกจุดบนกราฟเพื่อเปิดตารางข้อมูลของเดือนนั้น พร้อมสถานะและแหล่งข้อมูล</p>
-          )}
+          ) : null}
           <AltTable
             open={false}
             caption={`${metric.name} · ${unit.short}`}

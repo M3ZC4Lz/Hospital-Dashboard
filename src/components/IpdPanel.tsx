@@ -12,7 +12,7 @@ interface Props {
 export function IpdPanel({ bedDays, bedShare, bedTotal, donutStops, ipdAlos }: Props) {
   return (
     <section className="panel w4">
-      <PanelHead num={5} en="IPD & BED MANAGEMENT" th="ผู้ป่วยในและการใช้เตียง" />
+      <PanelHead th="ผู้ป่วยในและการใช้เตียง" />
       <div className="donut-wrap">
         <div className="donut" style={{ background: `conic-gradient(${donutStops})` }} role="img" aria-label="สัดส่วนวันนอนรายหอผู้ป่วย">
           <span>{nf(bedDays)}<em>วันนอน</em></span>
@@ -32,7 +32,7 @@ export function IpdPanel({ bedDays, bedShare, bedTotal, donutStops, ipdAlos }: P
         <div title="คำนวณจากวันนอนและจำนวนจำหน่ายหลายตัวชี้วัด"><span>ALOS (W.5/W.6/NS)</span><b>{ipdAlos === null ? '—' : nf(ipdAlos, 1)}</b><em>วัน/ราย</em></div>
         <div title="ต้องมีจำนวนเตียงที่เปิดใช้ต่อหอ (src/data/benchmarks.json → beds)"><span>อัตราครองเตียง</span><b>—</b><em>รอจำนวนเตียง</em></div>
       </div>
-      <p className="caption">ALOS คำนวณจากวันนอน ÷ จำนวนจำหน่าย ตามนิยามที่เสนอ รอผู้รับผิดชอบยืนยัน</p>
+      <p className="caption">ALOS = วันนอน ÷ จำหน่าย · รอยืนยันนิยาม</p>
     </section>
   );
 }

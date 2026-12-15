@@ -20,7 +20,7 @@ export function AdmissionPanel({
 }) {
   return (
     <section className="panel w7">
-      <PanelHead num={9} en="ADMISSION VS DISCHARGE" th="เปรียบเทียบรับใหม่กับจำหน่ายรายหอผู้ป่วย" right={<span className="panel-chip">รวมช่วงที่เลือก</span>} />
+      <PanelHead th="เปรียบเทียบรับใหม่กับจำหน่ายรายหอผู้ป่วย" right={<span className="panel-chip">รวมช่วงที่เลือก</span>} />
       <GroupedBarChart
         categories={wardCompare.map((w) => w.id)}
         categoryLabel={(id) => wardCompare.find((w) => w.id === id)?.label ?? id}
@@ -32,7 +32,7 @@ export function AdmissionPanel({
         formatValue={(v) => nf(v)}
         label="เปรียบเทียบจำนวนรับใหม่กับจำนวนจำหน่ายของแต่ละหอผู้ป่วย"
       />
-      <p className="caption">แท่งคู่แนวตั้ง · คลิกแท่งเพื่อเปิดตารางข้อมูลของหอผู้ป่วย · จำนวนรับใหม่และจำหน่ายนิยามต่างกัน จึงใช้เปรียบเทียบแนวโน้ม ไม่ใช่ยอดคงเหลือ</p>
+      <p className="caption">รับใหม่กับจำหน่ายนิยามต่างกัน ใช้เทียบแนวโน้ม ไม่ใช่ยอดคงเหลือ</p>
     </section>
   );
 }
@@ -50,7 +50,7 @@ export function BedCompositionPanel({
 }) {
   return (
     <section className="panel w5">
-      <PanelHead num={10} en="BED DAYS COMPOSITION" th="องค์ประกอบวันนอนรายเดือน" right={<span className="panel-chip">ปี 2569</span>} />
+      <PanelHead th="องค์ประกอบวันนอนรายเดือน" right={<span className="panel-chip">ปี 2569</span>} />
       <StackedBarChart
         categories={periods}
         categoryLabel={periodShort}
@@ -60,7 +60,6 @@ export function BedCompositionPanel({
         formatValue={(v) => nf(v)}
         label="วันนอนรายเดือนแยกตามหอผู้ป่วย"
       />
-      <p className="caption">แท่งซ้อนแนวตั้ง · แต่ละสีคือวันนอนของหอผู้ป่วย · คลิกเดือนเพื่อเปิดตารางวันนอน W.5</p>
     </section>
   );
 }
@@ -78,7 +77,7 @@ export function HeatmapPanel({
 }) {
   return (
     <section className="panel w7">
-      <PanelHead num={11} en="BED DAYS HEATMAP" th="ความหนาแน่นวันนอนรายหอและเดือน" right={<span className="panel-chip">เข้ม = ค่าสูง</span>} />
+      <PanelHead th="ความหนาแน่นวันนอนรายหอและเดือน" right={<span className="panel-chip">เข้ม = ค่าสูง</span>} />
       <Heatmap
         rows={rows}
         columns={periods.map((p) => ({ id: p, label: periodShort(p) }))}
@@ -87,7 +86,7 @@ export function HeatmapPanel({
         formatValue={(v) => nf(v)}
         label="ความหนาแน่นวันนอนรายหอผู้ป่วยและเดือน"
       />
-      <p className="caption">คลิกช่องเพื่อเปิดตารางข้อมูลของหอและเดือนนั้น · ช่อง “—” คือไม่มีข้อมูล ไม่ใช่ศูนย์</p>
+      <p className="caption">— = ไม่มีข้อมูล ไม่ใช่ศูนย์</p>
     </section>
   );
 }
@@ -101,9 +100,8 @@ export function GaugePanel({
 }) {
   return (
     <section className="panel w5">
-      <PanelHead num={12} en="KEY RATE GAUGES" th="มาตรวัดอัตราสำคัญ" right={<span className="panel-chip">{periodLabel(last)}</span>} />
+      <PanelHead th="มาตรวัดอัตราสำคัญ" right={<span className="panel-chip">{periodLabel(last)}</span>} />
       <GaugeChart label="อัตราสำคัญของโรงพยาบาล" items={items} />
-      <p className="caption">คำนวณจากตัวตั้ง ÷ ตัวหารของช่วงที่เลือก · คลิกมาตรวัดเพื่อเปิดตารางข้อมูล</p>
     </section>
   );
 }

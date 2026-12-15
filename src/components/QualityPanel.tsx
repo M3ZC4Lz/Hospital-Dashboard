@@ -20,8 +20,6 @@ export function QualityPanel({ periods, threshold, qualityHidden, qualityShown, 
   return (
     <section className="panel w5">
       <PanelHead
-        num={13}
-        en="QUALITY & PATIENT SATISFACTION"
         th="คุณภาพ ความปลอดภัย และความพึงพอใจ"
         right={<span className="panel-chip">N = {threshold}</span>}
       />
@@ -29,14 +27,14 @@ export function QualityPanel({ periods, threshold, qualityHidden, qualityShown, 
         <div className="lock-box">
           <Icon name="shield" size={22} />
           <strong>ถูกจำกัดสิทธิ์</strong>
-          <span>หมวดคุณภาพและความปลอดภัยต้องได้รับอนุมัติจากผู้รับผิดชอบข้อมูล</span>
+          <span>ต้องมีสิทธิ์ผู้รับผิดชอบข้อมูล</span>
         </div>
       ) : (
         <>
           <div className="quality-total">
             <span>เหตุการณ์ที่รายงาน (6 ประเภท)</span>
             <b>{qualityShown.text}</b>
-            <em>{qualityShown.text === 'ปกปิด' ? 'มีค่าที่ถูกปกปิดอยู่ในรายการ' : 'ครั้ง · ใช้เพื่อพัฒนาคุณภาพ'}</em>
+            <em>{qualityShown.text === 'ปกปิด' ? 'มีค่าปกปิดอยู่' : 'ครั้ง'}</em>
           </div>
           <div className="quality-grid">
             {EVENT_DEFS.map((e) => {
@@ -72,15 +70,15 @@ export function QualityPanel({ periods, threshold, qualityHidden, qualityShown, 
       <div className="sat-row">
         <b>{satLast === null ? '—' : nf(satLast, 2)}</b>
         {satMixed ? (
-          <span className="badge pending">หน่วยปน · รอตรวจสอบ</span>
+          <span className="badge pending">หน่วยไม่ตรงกัน · รอตรวจสอบ</span>
         ) : (
-          <span className="badge info">หน่วยสอดคล้อง · ร้อยละ</span>
+          <span className="badge info">ร้อยละ</span>
         )}
       </div>
       <p className="caption">
         {satMixed
-          ? 'ไฟล์ต้นทางมีทั้งสัดส่วน (0.925) และร้อยละ (94.17) จึงยังไม่เปิดให้เฉลี่ยหรือเปรียบเทียบ'
-          : 'ค่าทุกรายการเป็นร้อยละ (%) ในหน่วยเดียวกัน จึงเปรียบเทียบแนวโน้มได้'}
+          ? 'มีทั้งสัดส่วนและร้อยละ จึงยังไม่เฉลี่ยหรือเปรียบเทียบ'
+          : 'เป็นร้อยละในหน่วยเดียวกัน เปรียบเทียบแนวโน้มได้'}
       </p>
     </section>
   );

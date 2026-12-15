@@ -31,8 +31,6 @@ export function YoyPanel({
   return (
     <section className="panel w5">
       <PanelHead
-        num={8}
-        en="YEAR-OVER-YEAR COMPARISON"
         th="เปรียบเทียบปี 2568 กับ 2569 รายเดือน"
         right={<span className="panel-chip">{metricShort} · {unitShort}</span>}
       />
@@ -50,7 +48,6 @@ export function YoyPanel({
             formatValue={(v) => nf(v)}
             label={`เปรียบเทียบ ${metricName} ระหว่างปีปัจจุบันกับปีก่อน`}
           />
-          <p className="caption">แท่งคู่แนวตั้ง · ใช้ตัวชี้วัดและหน่วยงานตามตัวกรองด้านบน · คลิกเดือนเพื่อเปิดตารางข้อมูล</p>
         </>
       ) : (
         <div className="empty-panel">

@@ -398,11 +398,8 @@ export default function Entry({ role, allowedUnits }: Props) {
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">MONTHLY DATA ENTRY</div>
           <h1>กรอกข้อมูลรายเดือน</h1>
-          <p className="page-sub">
-            บันทึกแล้วเผยแพร่ขึ้นแดชบอร์ดทันที · ทุกการแก้ไขมีประวัติ
-          </p>
+          <p className="page-sub">บันทึกแล้วเผยแพร่ทันที · มีประวัติทุกครั้ง</p>
         </div>
         <div className="page-actions">
           <span className={`pill${online ? ' strong' : ' warn'}`}>
@@ -485,8 +482,8 @@ export default function Entry({ role, allowedUnits }: Props) {
       ) : null}
       {restoredDraft ? (
         <div className="notice info">
-          <strong>พบร่างที่ยังไม่ได้บันทึกของงวดนี้</strong>
-          <span>กู้คืนค่าที่กรอกค้างไว้ให้แล้ว · ถ้าไม่ต้องการให้กด “ล้างร่าง”</span>
+          <strong>พบร่างที่ยังไม่ได้บันทึก</strong>
+          <span>กู้คืนค่าที่กรอกค้างไว้แล้ว · กด “ล้างร่าง” เพื่อยกเลิก</span>
           <button type="button" className="link" onClick={discardDraft}>ล้างร่าง</button>
         </div>
       ) : null}
@@ -504,7 +501,7 @@ export default function Entry({ role, allowedUnits }: Props) {
       {queued ? (
         <div className="notice warn">
           <strong>มี {queued} รายการรอส่งจากตอนออฟไลน์</strong>
-          <span>ข้อมูลถูกเก็บในเบราว์เซอร์นี้ ระบบจะส่งให้เมื่อเชื่อมต่อได้ </span>
+          <span>เก็บไว้ในเบราว์เซอร์นี้และจะส่งเมื่อเชื่อมต่อได้</span>
           <button
             type="button"
             className="link"
@@ -544,7 +541,7 @@ export default function Entry({ role, allowedUnits }: Props) {
                       <div className="entry-row" key={m.id}>
                         <div className="entry-label">
                           <b>{m.name}</b>
-                          <span>{m.unit || '—'} · {m.agg}</span>
+                          <span>{m.unit || '—'}</span>
                         </div>
                         <input
                           className="text-input"
@@ -611,7 +608,7 @@ export default function Entry({ role, allowedUnits }: Props) {
           <div className="card-head">
             <div>
               <h2>ภาพรวมการกรอก {periodLabel(period)}</h2>
-              <p>นับช่องที่มีค่า หรือระบุ “ไม่มีข้อมูล/ไม่เกี่ยวข้อง” ว่า filled</p>
+              <p>นับช่องที่มีค่าหรือระบุสถานะแล้ว</p>
             </div>
             <div className="builder-actions">
               {role === 'data' ? (
@@ -693,9 +690,6 @@ export default function Entry({ role, allowedUnits }: Props) {
         </section>
       ) : null}
 
-      <p className="builder-hint">
-        ข้อมูลทุกช่องมาจากฐานข้อมูลกลาง · ตัวเลขที่ไม่มีข้อมูลไม่ถูกนับเป็นศูนย์
-      </p>
     </div>
   );
 }

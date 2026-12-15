@@ -25,7 +25,7 @@ export default function Login({ onSuccess, onFileMode, apiOffline }: LoginProps)
       if (err instanceof ApiError) {
         setError(err.message);
       } else {
-        setError('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ — ตรวจว่า API ทำงานอยู่');
+        setError('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้');
       }
     } finally {
       setBusy(false);
@@ -41,9 +41,8 @@ export default function Login({ onSuccess, onFileMode, apiOffline }: LoginProps)
             <span />
           </div>
           <div>
-            <div className="eyebrow">Hospital Management Dashboard</div>
-            <h1>เข้าสู่ระบบรายงานฝ่ายการพยาบาล</h1>
-            <p className="login-sub">โรงพยาบาลมิตรภาพสามัคคี · ข้อมูลรวมระดับเดือน ไม่มีข้อมูลผู้ป่วยรายบุคคล</p>
+            <h1>เข้าสู่ระบบ</h1>
+            <p className="login-sub">โรงพยาบาลมิตรภาพสามัคคี</p>
           </div>
         </div>
 
@@ -88,9 +87,8 @@ export default function Login({ onSuccess, onFileMode, apiOffline }: LoginProps)
         </form>
 
         <div className="login-foot">
-          <span>สิทธิ์ถูกกำหนดจากเซิร์ฟเวอร์ ไม่สามารถสลับเองในเบราว์เซอร์</span>
           <button type="button" className="btn small" onClick={onFileMode}>
-            {apiOffline ? 'เปิดไฟล์สำรอง (อ่านอย่างเดียว)' : 'ดูข้อมูลจากไฟล์สำรอง'}
+            {apiOffline ? 'เปิดไฟล์สำรอง (อ่านอย่างเดียว)' : 'เปิดไฟล์สำรอง'}
           </button>
         </div>
 

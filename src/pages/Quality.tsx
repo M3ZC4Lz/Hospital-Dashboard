@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import {
-  ALL_CONFLICTS,
   DECISION_LABEL,
   QUALITY,
   isResolved,
@@ -11,6 +10,7 @@ import type { Check, DecisionStatus, Registry } from '../lib/conflicts';
 import { META, DATA, dateLabel, nf, nowLabel, periodShort } from '../lib/model';
 import type { RoleId } from '../lib/model';
 import { completenessMatrix, latestFilled, recentPeriods } from '../lib/completeness';
+import { SourcesPanel } from '../components/SourcesPanel';
 import { dueState, defaultDueDate, useConflictTasks } from '../lib/tasks';
 import type { ConflictTask, TaskMap } from '../lib/tasks';
 
@@ -171,7 +171,6 @@ function CheckCard({
       <div className="check-meta">
         <span className={`badge ${check.severity}`}>{SEVERITY_LABEL[check.severity]}</span>
         <span className="check-count">{rows.length} รายการ</span>
-        <span className="muted">{check.method}</span>
       </div>
       <p className="check-desc">{check.description}</p>
       <div className="table-scroll">
@@ -378,9 +377,7 @@ function RowGroup({
                 {taskOpen ? 'ซ่อนผู้ติดตาม' : task ? 'แก้ไขผู้ติดตาม' : 'มอบหมายผู้ติดตาม'}
               </button>
             </span>
-          ) : (
-            <span className="decision-by">เฉพาะผู้รับผิดชอบข้อมูล</span>
-          )}
+          ) : null}
         </td>
       </tr>
       {open ? (
@@ -428,12 +425,8 @@ export default function Quality({
   const stats = useMemo(() => {
     const unresolved = unresolvedConflicts(registry);
     const unresolvedHigh = unresolved.filter((c) => c.severity === 'high');
-    const resolved = ALL_CONFLICTS.length - unresolved.length;
     return {
-      unresolved: unresolved.length,
       unresolvedHigh: unresolvedHigh.length,
-      resolved,
-      total: ALL_CONFLICTS.length,
       overdue: unresolved.filter((c) => dueState(tasks[c.key]?.dueAt) === 'overdue').length,
       unassigned: unresolved.filter((c) => !tasks[c.key]).length,
     };
@@ -463,6 +456,12 @@ export default function Quality({
     });
   }, [matrix, periods]);
   const notReporting = unitRows.filter((row) => row.latest !== META.coverageEnd);
+  const sourceRows = useMemo(
+    () => DATA.sources.map((s, i) => ({ ...s, rows: DATA.rows.filter((r) => r[5] === i).length })),
+    [],
+  );
+  const primarySources = sourceRows.filter((s) => s.role === 'primary');
+  const referenceSources = sourceRows.filter((s) => s.role === 'reference');
 
   return (
     <div className="page">
@@ -473,14 +472,8 @@ export default function Quality({
 
       <div className="page-head">
         <div>
-          <div className="eyebrow">ความน่าเชื่อถือของข้อมูล</div>
           <h1>คุณภาพข้อมูลและการนำเข้า</h1>
-          <p className="page-sub">
-            ผลตรวจไฟล์ {META.sourceFile} ทั้ง {META.sheetCount} ชีต ·{' '}
-            {QUALITY.conflictCount
-              ? 'ค่าที่ขัดกันต้องได้รับการยืนยันก่อนเผยแพร่'
-              : 'ไม่พบรายการขัดแย้งระหว่างแหล่งข้อมูลในชุดนี้'}
-          </p>
+          <p className="page-sub">ตรวจความครบถ้วนและรายการที่ต้องยืนยัน</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn" onClick={() => window.print()} title="เปิดหน้าต่างพิมพ์ของเบราว์เซอร์ เพื่อพิมพ์หรือบันทึกเป็น PDF">พิมพ์ / บันทึก PDF</button>
@@ -491,61 +484,48 @@ export default function Quality({
         <article className="kpi">
           <div className="kpi-label">แถวข้อมูลกลาง</div>
           <div className="kpi-value">{nf(META.rowCount)}<span className="kpi-unit">แถว</span></div>
-          <div className="kpi-meta">ช่วงเวลา × หน่วยงาน × ตัวชี้วัด</div>
         </article>
         <article className="kpi">
-          <div className="kpi-label">ชีตที่ใช้เป็นแหล่งหลัก</div>
+          <div className="kpi-label">ชีตแหล่งหลัก</div>
           <div className="kpi-value">{sourceSheets}<span className="kpi-unit">ชีต</span></div>
-          <div className="kpi-meta">จากทั้งหมด {META.sheetCount} ชีต · ชีตสรุปใช้เป็นตัวตรวจเทียบ</div>
         </article>
         <article className="kpi">
-          <div className="kpi-label">รายการสำคัญที่ยังไม่ยืนยัน</div>
+          <div className="kpi-label">รายการสำคัญรอยืนยัน</div>
           <div className="kpi-value accent">{nf(stats.unresolvedHigh)}<span className="kpi-unit">รายการ</span></div>
-          <div className="kpi-meta">จากทั้งหมด {nf(stats.total)} รายการ · ยืนยันแล้ว {nf(stats.resolved)}</div>
         </article>
         <article className="kpi">
-          <div className="kpi-label">ช่องสถานะที่ไม่ใช่ตัวเลข</div>
+          <div className="kpi-label">ช่องสถานะไม่ใช่ตัวเลข</div>
           <div className="kpi-value">{tokenTotal}<span className="kpi-unit">ช่อง</span></div>
-          <div className="kpi-meta">'-' / 'รอ' / 'N/A' ทั้งไฟล์ · ไม่ถูกตีความเป็นศูนย์</div>
         </article>
       </section>
 
-      <div className={`notice ${stats.unresolvedHigh ? 'warn' : 'success'}`}>
+      <div className={`notice ${stats.unresolvedHigh || stats.overdue ? 'warn' : 'success'}`}>
         {stats.unresolvedHigh ? (
           <>
-            <strong>ยังมี {nf(stats.unresolvedHigh)} รายการสำคัญที่รอผู้รับผิดชอบยืนยัน</strong>
-            <span>รายการเหล่านี้ต้องไม่ถูกเผยแพร่เป็นข้อสรุปจนกว่าจะมีผลการพิจารณา · ระบบแสดงค่าจากแหล่งหลักพร้อมค่าเทียบจากแหล่งอื่นให้ตรวจ</span>
+            <strong>ยังมี {nf(stats.unresolvedHigh)} รายการสำคัญรอยืนยัน</strong>
+            <span>
+              ต้องยืนยันก่อนเผยแพร่
+              {stats.overdue ? ` · เลยกำหนด ${nf(stats.overdue)} รายการ` : ''}
+              {stats.unassigned ? ` · ยังไม่มอบหมาย ${nf(stats.unassigned)} รายการ` : ''}
+            </span>
           </>
         ) : (
           <>
-            <strong>รายการสำคัญได้รับการยืนยันครบแล้ว</strong>
-            <span>ยังควรทบทวนรายการระดับข้อควรระวังและข้อมูลประกอบเป็นระยะ</span>
+            <strong>ยืนยันรายการสำคัญครบแล้ว</strong>
+            <span>
+              {stats.overdue
+                ? `เลยกำหนด ${nf(stats.overdue)} รายการ${stats.unassigned ? ` · ยังไม่มอบหมาย ${nf(stats.unassigned)} รายการ` : ''}`
+                : 'ยังควรทบทวนข้อควรระวังเป็นระยะ'}
+            </span>
           </>
         )}
       </div>
-      {!canDecide ? (
-        <div className="notice info">
-          <strong>โหมดอ่านอย่างเดียว</strong>
-          <span>การยืนยันรายการทำได้เฉพาะสิทธิ์ “ผู้รับผิดชอบข้อมูล” · หน้านี้แสดงผลตรวจและสถานะให้ทุกสิทธิ์อ่าน</span>
-        </div>
-      ) : null}
-      {stats.overdue ? (
-        <div className="notice warn">
-          <strong>{nf(stats.overdue)} รายการเลยกำหนดติดตาม</strong>
-          <span>เปิดรายการด้านล่างเพื่อดูผู้ติดตามและบันทึกความคืบหน้า · ยังไม่มอบหมาย {nf(stats.unassigned)} รายการ</span>
-        </div>
-      ) : null}
-      <p className="caption">
-        ผลการยืนยันถูกบันทึกบนเซิร์ฟเวอร์พร้อมชื่อผู้ยืนยันและบันทึกเหตุการณ์ · เมื่อใช้ไฟล์สำรองจะเก็บชั่วคราวในเบราว์เซอร์เครื่องนี้
-      </p>
 
       <section className="card">
         <div className="card-head">
           <div>
             <h2>ความครบถ้วนรายหน่วย–เดือน</h2>
-            <p>
-              ตัวเลขคือช่องที่มีค่าหรือระบุว่าไม่มีข้อมูล ÷ ตัวชี้วัดที่หน่วยนั้นรายงาน · ช่องเทาคือ “ไม่เกี่ยวข้อง”
-            </p>
+            <p>ตัวเลข = ช่องที่มีข้อมูล ÷ ตัวชี้วัด · ช่องเทา = ไม่เกี่ยวข้อง</p>
           </div>
           <span className="pill strong">10 งวดล่าสุด</span>
         </div>
@@ -554,12 +534,7 @@ export default function Quality({
             <strong>{notReporting.length} หน่วยงานยังไม่มีข้อมูลงวด {periodShort(META.coverageEnd)}</strong>
             <span>{notReporting.map((row) => row.unit.short).join(' · ')}</span>
           </div>
-        ) : (
-          <div className="notice success">
-            <strong>ทุกหน่วยงานส่งข้อมูลงวด {periodShort(META.coverageEnd)} แล้ว</strong>
-            <span>ยังควรตรวจช่องที่ขาดรายตัวชี้วัดด้านล่าง</span>
-          </div>
-        )}
+        ) : null}
         <div className="table-scroll">
           <table className="data compact completeness-table">
             <thead>
@@ -597,34 +572,15 @@ export default function Quality({
             </tbody>
           </table>
         </div>
-        <p className="caption">
-          “ขาด” หมายถึงยังไม่มีแถวข้อมูลหรือสถานะรอส่ง ไม่ใช่ค่าศูนย์ · ตัวชี้วัดที่หน่วยระบุว่า “ไม่เกี่ยวข้อง” ไม่ถูกนับว่าขาด
-        </p>
+        <p className="caption">ขาด = ยังไม่มีข้อมูล ไม่ใช่ 0 · ตัวชี้วัดที่ไม่เกี่ยวข้องไม่นับว่าขาด</p>
       </section>
+
 
       <section className="card">
         <div className="card-head">
           <div>
-            <h2>สรุปการนำเข้า</h2>
-            <p>หนึ่งแถวต่อ ช่วงเวลา × หน่วยงาน × ตัวชี้วัด · ไม่นำเข้าคอลัมน์ “รวม” หรือชีตสรุปเป็นข้อมูลต้นทาง</p>
-          </div>
-          <span className="pill strong">{META.dataVersion}</span>
-        </div>
-        <dl className="detail-list two-col">
-          <div><dt>ไฟล์ต้นทาง</dt><dd>{META.sourceFile}</dd></div>
-          <div><dt>วันที่นำเข้า</dt><dd>{dateLabel(META.importedAt)}</dd></div>
-          <div><dt>ช่วงข้อมูล</dt><dd>{META.coverageStart} – {META.coverageEnd} ({META.monthsCovered} เดือน)</dd></div>
-          <div><dt>ข้อมูลย้อนหลัง</dt><dd>ตั้งแต่ {META.historyStart} (ภาพรวมโรงพยาบาล)</dd></div>
-          <div><dt>ฐานปี</dt><dd>{META.yearBasisNote}</dd></div>
-          <div><dt>ความเป็นส่วนตัว</dt><dd>{META.privacy}</dd></div>
-        </dl>
-      </section>
-
-      <section className="card">
-        <div className="card-head">
-          <div>
-            <h2>การปกปิดค่าน้อย (small-cell suppression)</h2>
-            <p>ใช้กับหมวดคุณภาพและความปลอดภัย · ค่าที่น้อยกว่า N แสดงเป็น “&lt;N” ทั้งบนหน้าจอ ตาราง PDF และ CSV</p>
+            <h2>การปกปิดค่าน้อย</h2>
+            <p>ใช้กับหมวดคุณภาพและความปลอดภัย · ค่าที่น้อยกว่า N แสดงเป็น “&lt;N” ทุกที่</p>
           </div>
           <label className="field">
             <span>เกณฑ์ N</span>
@@ -641,11 +597,7 @@ export default function Quality({
             />
           </label>
         </div>
-        <p className="caption">
-          การคำนวณยอดรวมและอัตราใช้ค่าจริงในระบบ แต่ค่าที่แสดงและส่งออกเป็นไปตามกติกาปกปิด · ค่า 0 จริงยังแสดงเป็น 0 ·
-          หากยอดรวมมีค่าที่ถูกปกปิดอยู่ภายใน ยอดรวมนั้นจะแสดงเป็น “ปกปิด” เพื่อป้องกันการหาค่าโดยการลบกัน ·
-          ICU มีค่ารายเดือนเพียง 0–2 ราย หากตั้ง N สูงจะปกปิดเกือบทั้งหมด จึงควรพิจารณาแสดงเฉพาะยอดรายไตรมาสหรือรายปี
-        </p>
+        <p className="caption">ยอดรวมที่มีค่าปกปิดอยู่ภายในจะแสดง “ปกปิด” · ค่า 0 จริงยังแสดงเป็น 0</p>
       </section>
 
       <div className="section-head">
@@ -659,6 +611,7 @@ export default function Quality({
           </select>
         </label>
       </div>
+      {!canDecide ? <p className="caption">ยืนยันรายการได้เฉพาะผู้รับผิดชอบข้อมูล</p> : null}
       {high.map((c) => (
         <CheckCard key={c.id} check={c} registry={registry} decide={decide} filter={filter} canDecide={canDecide} tasks={tasks} assign={assign} />
       ))}
@@ -668,53 +621,62 @@ export default function Quality({
         <CheckCard key={c.id} check={c} registry={registry} decide={decide} filter={filter} canDecide={canDecide} tasks={tasks} assign={assign} />
       ))}
 
-      <section className="card">
-        <div className="card-head">
-          <div>
-            <h2>บทบาทของแต่ละชีต</h2>
-            <p>ชีตสรุปและชีตเปรียบเทียบไม่ถูกนำเข้าเป็นข้อมูลต้นทาง เพื่อป้องกันการนับซ้ำ</p>
-          </div>
-        </div>
-        <div className="table-scroll">
-          <table className="data compact">
-            <thead>
-              <tr><th>ชีต</th><th>บทบาท</th><th>หมายเหตุ</th></tr>
-            </thead>
-            <tbody>
-              {QUALITY.sheetRoles.map((s) => (
-                <tr key={s.sheet}>
-                  <td className="strong">{s.sheet}</td>
-                  <td>
-                    <span className={`badge ${s.role}`}>
-                      {s.role === 'primary' ? 'แหล่งข้อมูลหลัก' : s.role === 'reference' ? 'ตัวตรวจเทียบ' : s.role === 'ignored' ? 'ไม่ใช้' : 'บริบท'}
-                    </span>
-                  </td>
-                  <td className="muted-cell">{s.note}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <details className="card fold">
+        <summary>รายละเอียดการนำเข้าและแหล่งข้อมูล</summary>
+        <div className="fold-body">
+          <section className="fold-section">
+            <h3>สรุปการนำเข้า</h3>
+            <dl className="detail-list two-col">
+              <div><dt>ไฟล์ต้นทาง</dt><dd>{META.sourceFile}</dd></div>
+              <div><dt>วันที่นำเข้า</dt><dd>{dateLabel(META.importedAt)}</dd></div>
+              <div><dt>ช่วงข้อมูล</dt><dd>{META.coverageStart} – {META.coverageEnd} ({META.monthsCovered} เดือน)</dd></div>
+              <div><dt>ข้อมูลย้อนหลัง</dt><dd>ตั้งแต่ {META.historyStart} (ภาพรวมโรงพยาบาล)</dd></div>
+              <div><dt>ฐานปี</dt><dd>{META.yearBasisNote}</dd></div>
+              <div><dt>ความเป็นส่วนตัว</dt><dd>{META.privacy}</dd></div>
+            </dl>
+          </section>
 
-      <section className="card">
-        <div className="card-head">
-          <div>
-            <h2>สถานะข้อมูลที่นำเข้า</h2>
-            <p>ช่องว่างไม่ถูกเติมศูนย์ · สถานะแสดงแยกจากค่า</p>
-          </div>
+          <SourcesPanel primarySources={primarySources} referenceSources={referenceSources} />
+
+          <section className="fold-section">
+            <h3>บทบาทของแต่ละชีต</h3>
+            <div className="table-scroll">
+              <table className="data compact">
+                <thead>
+                  <tr><th>ชีต</th><th>บทบาท</th><th>หมายเหตุ</th></tr>
+                </thead>
+                <tbody>
+                  {QUALITY.sheetRoles.map((s) => (
+                    <tr key={s.sheet}>
+                      <td className="strong">{s.sheet}</td>
+                      <td>
+                        <span className={`badge ${s.role}`}>
+                          {s.role === 'primary' ? 'แหล่งข้อมูลหลัก' : s.role === 'reference' ? 'ตัวตรวจเทียบ' : s.role === 'ignored' ? 'ไม่ใช้' : 'บริบท'}
+                        </span>
+                      </td>
+                      <td className="muted-cell">{s.note}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="fold-section">
+            <h3>สถานะข้อมูลที่นำเข้า</h3>
+            <div className="status-legend">
+              {QUALITY.statusCounts.map((s) => (
+                <span key={s.status} className={`status s-${s.status}`}>{s.label} · {nf(s.count)}</span>
+              ))}
+            </div>
+            {QUALITY.unparsed.length ? (
+              <p className="caption">อ่านค่าไม่ได้ {QUALITY.unparsed.length} ช่อง</p>
+            ) : (
+              <p className="caption">อ่านค่าได้ครบทุกช่อง</p>
+            )}
+          </section>
         </div>
-        <div className="status-legend">
-          {QUALITY.statusCounts.map((s) => (
-            <span key={s.status} className={`status s-${s.status}`}>{s.label} · {nf(s.count)}</span>
-          ))}
-        </div>
-        {QUALITY.unparsed.length ? (
-          <p className="caption">ค่าที่อ่านไม่ได้: {QUALITY.unparsed.length} ช่อง</p>
-        ) : (
-          <p className="caption">ไม่พบช่องที่อ่านค่าไม่ได้ในข้อมูลที่นำเข้า</p>
-        )}
-      </section>
+      </details>
     </div>
   );
 }

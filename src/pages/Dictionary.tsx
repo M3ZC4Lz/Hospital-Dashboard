@@ -36,11 +36,8 @@ export default function Dictionary({ role }: { role: string }) {
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">มาตรฐานข้อมูล</div>
           <h1>พจนานุกรมตัวชี้วัดและหน่วยงาน</h1>
-          <p className="page-sub">
-            {DATA.metrics.length} ตัวชี้วัด · {DATA.units.length} หน่วยงาน · ชนิดการรวมยอดกำหนดวิธีสรุปที่ระบบเปิดให้ใช้
-          </p>
+          <p className="page-sub">{DATA.metrics.length} ตัวชี้วัด · {DATA.units.length} หน่วยงาน</p>
         </div>
       </div>
 
@@ -157,13 +154,8 @@ export default function Dictionary({ role }: { role: string }) {
         </div>
       </section>
 
-      <section className="card">
-        <div className="card-head">
-          <div>
-            <h2>ชนิดการรวมยอด</h2>
-            <p>ตัวสำรวจเสนอเฉพาะวิธีสรุปที่ถูกต้องตามชนิดนี้ และแจ้งเหตุผลเมื่อวิธีที่ต้องการไม่เหมาะ</p>
-          </div>
-        </div>
+      <details className="card fold">
+        <summary>ชนิดการรวมยอด</summary>
         <div className="agg-cards">
           <div><span className="badge agg-sum">ผลรวมได้</span><p>รวมข้ามเดือนและข้ามหน่วยงานได้เมื่อหน่วยวัดเดียวกัน เช่น จำนวนครั้งการให้บริการ</p></div>
           <div><span className="badge agg-no_month_sum">ห้ามรวมข้ามเดือน</span><p>เช่น จำนวน “คน” ที่อาจเป็นบุคคลเดียวกันมารับบริการหลายเดือน</p></div>
@@ -171,7 +163,7 @@ export default function Dictionary({ role }: { role: string }) {
           <div><span className="badge agg-rate">อัตรา/ค่าเฉลี่ย</span><p>คำนวณจากตัวตั้งและตัวหารตามนิยาม ไม่นำตัวอัตราไปบวกหรือเฉลี่ยโดยตรง</p></div>
           <div><span className="badge agg-pending">รอตรวจสอบ</span><p>แสดงค่าได้เฉพาะรายเดือน/รายหน่วยงานตามที่นำเข้า ไม่เปิดให้รวมหรือเปรียบเทียบ</p></div>
         </div>
-      </section>
+      </details>
     </div>
   );
 }

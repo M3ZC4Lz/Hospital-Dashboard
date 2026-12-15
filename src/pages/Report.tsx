@@ -72,11 +72,8 @@ export default function Report() {
 
       <div className="page-head">
         <div>
-          <div className="eyebrow">MONTHLY REPORT</div>
           <h1>รายงานสรุปฝ่ายการพยาบาล</h1>
-          <p className="page-sub">
-            ตัวเลขจากชุดข้อมูลกลางชุดเดียวกับแดชบอร์ด · ข้อมูลรวมระดับเดือน ไม่มีข้อมูลผู้ป่วยรายบุคคล
-          </p>
+          <p className="page-sub">ตัวเลขชุดเดียวกับแดชบอร์ด · ระดับเดือน</p>
         </div>
         <div className="page-actions report-toolbar">
           <label className="field">
@@ -97,7 +94,7 @@ export default function Report() {
         <div className="card-head">
           <div>
             <h2>สรุปตัวชี้วัดหลัก</h2>
-            <p>เทียบกับ {periodLabel(previous)} · ยอดสะสมตั้งแต่ ม.ค. 2569 ถึงงวดที่เลือก</p>
+            <p>เทียบกับ {periodLabel(previous)} · สะสมถึง {periodLabel(period)}</p>
           </div>
           <span className="pill strong">{periodLabel(period)}</span>
         </div>
@@ -138,8 +135,7 @@ export default function Report() {
           </table>
         </div>
         <p className="caption">
-          “—” ในช่องเทียบเดือนก่อนหมายถึงเดือนก่อนไม่มีค่า หรือค่าเป็นศูนย์จนคำนวณร้อยละไม่ได้ ·
-          ช่องที่ไม่มีข้อมูลจะแสดงสถานะแทนเลขศูนย์
+          — = เทียบไม่ได้ (เดือนก่อนไม่มีค่าหรือเป็นศูนย์) · ช่องที่ไม่มีข้อมูลแสดงสถานะแทน 0
         </p>
       </section>
 
@@ -162,8 +158,7 @@ export default function Report() {
       </section>
 
       <p className="caption">
-        แหล่งข้อมูล: {META.sourceFile} · นำเข้า {dateLabel(META.importedAt)} · รุ่น {META.dataVersion} ·
-        ตัวเลขที่ขัดแย้งระหว่างชีตแสดงในหน้าคุณภาพข้อมูล
+        ที่มา: {META.sourceFile} · นำเข้า {dateLabel(META.importedAt)} · {META.dataVersion}
       </p>
     </div>
   );

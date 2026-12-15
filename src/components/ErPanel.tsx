@@ -8,7 +8,6 @@ interface Props {
   erAdmitLast: number | null;
   erRateLast: number | null;
   errAdmissions: { id: string; label: string; value: number }[];
-  erSubTotal: number;
   onOpen: (metricId: string) => void;
 }
 
@@ -19,12 +18,12 @@ const keyOpen = (open: () => void) => (e: ReactKeyboardEvent) => {
   }
 };
 
-export function ErPanel({ period, erLast, erAdmitLast, erRateLast, errAdmissions, erSubTotal, onOpen }: Props) {
+export function ErPanel({ period, erLast, erAdmitLast, erRateLast, errAdmissions, onOpen }: Props) {
   const openService = () => onOpen('service_person');
   const openAdmit = () => onOpen('er_admit_specialty');
   return (
     <section className="panel w3">
-      <PanelHead num={6} en="EMERGENCY DEPARTMENT" th="ห้องฉุกเฉิน" />
+      <PanelHead th="ห้องฉุกเฉิน" />
       <div className="mini-stats one">
         <div className="stat-click" role="button" tabIndex={0} title="เปิดตารางข้อมูล" onClick={openService} onKeyDown={keyOpen(openService)}>
           <span>ผู้ป่วย ER · {periodLabel(period)}</span><b>{nf(erLast)}</b><em>คน</em>
@@ -41,10 +40,7 @@ export function ErPanel({ period, erLast, erAdmitLast, erRateLast, errAdmissions
           </button>
         ))}
       </div>
-      <p className="caption">
-        รายการย่อยซ้อนทับกัน ({periodLabel(period)} รวม {nf(erSubTotal)} {erSubTotal > (erLast ?? 0) ? '>' : '≤'} ผู้ป่วย ER {nf(erLast)})
-        จึงไม่ควรบวกเป็นยอดเดียว และไม่ใช่จำนวนรับไว้รักษา
-      </p>
+      <p className="caption">รายการย่อยซ้อนทับกัน · ห้ามบวกเป็นยอดเดียว</p>
     </section>
   );
 }

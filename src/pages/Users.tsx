@@ -220,22 +220,19 @@ export default function Users() {
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">ACCESS CONTROL</div>
           <h1>ผู้ใช้และสิทธิ์การเข้าถึง</h1>
-          <p className="page-sub">
-            กำหนดสิทธิ์และหน่วยงานที่แต่ละบัญชีแก้ไขได้ · การเปลี่ยนสิทธิ์หรือรหัสผ่านจะยกเลิกเซสชันเดิม
-          </p>
+          <p className="page-sub">กำหนดสิทธิ์และหน่วยงานที่แก้ไขได้ · เปลี่ยนแล้วเซสชันเดิมถูกยกเลิก</p>
         </div>
       </div>
 
       {error ? <div className="notice warn"><strong>ดำเนินการไม่สำเร็จ</strong><span>{error}</span></div> : null}
-      {message ? <div className="notice success"><strong>{message}</strong><span>รายการด้านล่างอัปเดตแล้ว</span></div> : null}
+      {message ? <div className="notice success"><strong>{message}</strong></div> : null}
 
       <section className="card">
         <div className="card-head">
           <div>
             <h2>เพิ่มบัญชีใหม่</h2>
-            <p>ชื่อผู้ใช้เป็นตัวพิมพ์เล็ก ใช้ a-z, 0-9, จุด และขีดกลาง</p>
+            <p>ตัวพิมพ์เล็ก ใช้ a-z, 0-9, จุด และขีดกลาง</p>
           </div>
         </div>
         <form className="user-create" onSubmit={create}>

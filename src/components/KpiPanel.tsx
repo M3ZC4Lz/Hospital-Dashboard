@@ -17,21 +17,19 @@ export interface KpiTile {
 }
 
 interface Props {
+  title: string;
   tiles: KpiTile[];
   periodCount: number;
-  roleLabel: string;
   onOpen: (unitId: string, metricId: string) => void;
 }
 
-export function KpiPanel({ tiles, periodCount, roleLabel, onOpen }: Props) {
+export function KpiPanel({ title, tiles, periodCount, onOpen }: Props) {
   return (
     <>
         <section className="panel w12">
           <PanelHead
-            num={1}
-            en="HOSPITAL KPI SUMMARY"
-            th="ภาพรวมตัวชี้วัดโรงพยาบาล"
-            right={<span className="panel-chip">{periodCount} เดือน · {roleLabel}</span>}
+            th={title}
+            right={<span className="panel-chip">{periodCount} เดือน</span>}
           />
           <div className="tiles">
             {tiles.map((t) => (
@@ -60,9 +58,7 @@ export function KpiPanel({ tiles, periodCount, roleLabel, onOpen }: Props) {
                     <b className={t.delta.pct >= 0 ? 'up' : 'down'}>{t.delta.pct >= 0 ? '▲' : '▼'} {nf(Math.abs(t.delta.pct), 1)}%</b>
                     <em>{t.delta.label}</em>
                   </div>
-                ) : (
-                  <div className="tile-delta"><em>ไม่มีช่วงเทียบ</em></div>
-                )}
+                ) : null}
                 {t.note ? <div className="tile-note">{t.note}</div> : null}
               </article>
             ))}

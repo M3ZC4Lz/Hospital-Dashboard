@@ -5,7 +5,6 @@ import {
   METRIC_MAP,
   MONTHLY_2026,
   ROLES,
-  aggHint,
   aggLabel,
   canViewMetric,
 
@@ -255,7 +254,7 @@ export default function Explorer({ role, threshold }: { role: RoleId; threshold:
     const url = buildUrl();
     try {
       await navigator.clipboard.writeText(url);
-      setFlash('คัดลอกลิงก์มุมมองแล้ว — ผู้รับจะเห็นเฉพาะข้อมูลตามสิทธิ์ของตนเอง');
+      setFlash('คัดลอกลิงก์แล้ว · ผู้รับเห็นตามสิทธิ์ของตน');
     } catch {
       setFlash(`ลิงก์มุมมอง: ${url}`);
     }
@@ -334,9 +333,8 @@ export default function Explorer({ role, threshold }: { role: RoleId; threshold:
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">เครื่องมือสำรวจข้อมูล</div>
           <h1>สำรวจข้อมูล</h1>
-          <p className="page-sub">เลือกคอลัมน์ กรอง จัดกลุ่ม และสรุปเฉพาะวิธีที่ถูกต้องตามชนิดการรวมยอดของแต่ละตัวชี้วัด</p>
+          <p className="page-sub">เลือกคอลัมน์ กรอง จัดกลุ่ม และสรุปตามชนิดการรวมยอด</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn" onClick={share}>คัดลอกลิงก์มุมมอง</button>
@@ -420,7 +418,7 @@ export default function Explorer({ role, threshold }: { role: RoleId; threshold:
             <span>หน่วยงาน</span>
             <div className="chips">
               <button type="button" className={`chip${units.length === 0 ? ' active' : ''}`} onClick={() => setUnits([])}>
-                ทุกหน่วยงานที่มีข้อมูล
+                ทุกหน่วยงาน
               </button>
               {unitsWithMetric(metric.id).map((id) => {
                 const u = DATA.units.find((x) => x.id === id)!;
@@ -472,20 +470,17 @@ export default function Explorer({ role, threshold }: { role: RoleId; threshold:
         </div>
 
         <div className="agg-panel">
-          <div>
-            <span className="pill">{aggLabel(metric.agg)}</span>
-            <p>{aggHint(metric)}</p>
-          </div>
+          <span className="pill">{aggLabel(metric.agg)}</span>
           <div className="supported">
-            <span className="muted">วิธีสรุปที่เปิดให้ใช้:</span>
+            <span className="muted">สรุปได้:</span>
             {allowedGroups.map((g) => <span key={g} className="pill soft">{groupLabels[g]}</span>)}
             {metric.agg !== 'sum' ? (
-              <span className="pill warn">ไม่เปิดให้รวมข้ามเดือน/หน่วยงาน</span>
+              <span className="pill warn">ไม่รวมข้ามเดือน/หน่วยงาน</span>
             ) : null}
           </div>
         </div>
         <p className="caption">
-          ข้อมูลจาก {META.sourceFile} · {META.dataVersion} · นำเข้า {META.importedAt} · ค่าที่น้อยกว่า N = {threshold} ถูกปกปิดเฉพาะหมวดคุณภาพและความปลอดภัย
+          ที่มา: {META.sourceFile} · {META.dataVersion} · N = {threshold} (เฉพาะหมวดคุณภาพ)
         </p>
       </section>
 

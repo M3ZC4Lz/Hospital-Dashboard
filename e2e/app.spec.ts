@@ -14,6 +14,28 @@ test('แดชบอร์ดโหลดได้ และไม่มี acc
   expect(serious.map((v) => v.id)).toEqual([]);
 });
 
+test('หน้าเข้าสู่ระบบไม่มี accessibility violation ระดับ serious', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'เข้าสู่ระบบ' })).toBeVisible();
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  expect(serious.map((v) => v.id)).toEqual([]);
+});
+
+test('เลือกหน่วยงานแล้วการ์ดตัวชี้วัดและกราฟเปลี่ยนตามแผนก', async ({ page }) => {
+  await login(page);
+  await page.goto('/?page=dashboard');
+  await expect(page.getByText('ภาพรวมตัวชี้วัดโรงพยาบาล', { exact: true })).toBeVisible();
+
+  await page.locator('.unit-filter').getByRole('button', { name: 'ER', exact: true }).click();
+  await expect(page.getByText('ตัวชี้วัดแผนก ER', { exact: true })).toBeVisible();
+  await expect(page.locator('.unit-filter .chip.active')).toHaveText('ER');
+  await expect(page.locator('select[aria-label="หน่วยงาน"]')).toHaveValue('ER');
+
+  await page.locator('.unit-filter').getByRole('button', { name: 'ทุกหน่วยงาน', exact: true }).click();
+  await expect(page.getByText('ภาพรวมตัวชี้วัดโรงพยาบาล', { exact: true })).toBeVisible();
+});
+
 test('ตารางข้อมูลแสดงผล และส่งออก CSV ได้', async ({ page }) => {
   await login(page);
   await page.goto('/?page=records');
@@ -111,7 +133,17 @@ test('หน้าหลัก หน้ากรอกข้อมูล แล
 test('หน้าหลักไม่มี accessibility violation ระดับ serious', async ({ page }) => {
   await login(page, 'pilot-data');
 
-  for (const url of ['/?page=report', '/?page=records', '/?page=quality', '/?page=users', '/?page=entry&period=2026-11&unit=W5']) {
+  for (const url of [
+    '/?page=dashboard&unit=ER&metric=service_person',
+    '/?page=report',
+    '/?page=records',
+    '/?page=quality',
+    '/?page=users',
+    '/?page=explorer',
+    '/?page=builder',
+    '/?page=dictionary',
+    '/?page=entry&period=2026-11&unit=W5',
+  ]) {
     await page.goto(url);
     await page.waitForLoadState('networkidle');
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();

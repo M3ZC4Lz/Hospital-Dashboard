@@ -1380,12 +1380,8 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
     <div className="page builder-page">
       <div className="page-head">
         <div>
-          <p className="eyebrow">SELF-SERVICE DASHBOARD</p>
           <h1>จัดเรียงแดชบอร์ด</h1>
-          <p className="lead">
-            ลากการ์ดวางที่ใดก็ได้บนกระดาษ ลากมุมเพื่อย่อ/ขยายอิสระเหมือนทำเอกสาร Word
-            แล้วพิมพ์ บันทึก PDF หรือแชร์เลย์เอาต์ให้ผู้อื่น
-          </p>
+          <p className="page-sub">ลากการ์ดวางและปรับขนาด แล้วพิมพ์หรือบันทึก PDF</p>
         </div>
         <div className="page-actions">
           <span className={`save-pill${saved ? ' on' : ''}${saveError ? ' error' : ''}`}>
@@ -1408,10 +1404,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
             <Icon name="alert" size={18} />
             <div>
               <strong>กำลังเปิดแดชบอร์ดจากลิงก์แชร์</strong>
-              <span>
-                แก้ไขและพิมพ์ได้ตามปกติ แต่จะยังไม่บันทึกทับข้อมูลในเครื่องของคุณ
-                จนกว่าจะกด “บันทึกทับข้อมูลในเครื่อง”
-              </span>
+              <span>แก้ไขและพิมพ์ได้ตามปกติ · ยังไม่บันทึกทับข้อมูลในเครื่องจนกว่าจะกด “บันทึกทับข้อมูลในเครื่อง”</span>
             </div>
           </div>
           <div className="share-banner-actions">
@@ -1444,8 +1437,9 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
                   </button>
                 </div>
               </div>
-              <div className="accent-row" role="radiogroup" aria-label="สีขององค์ประกอบที่เลือก">
-                <button
+              <div className="accent-row">
+                <div className="accent-presets" role="radiogroup" aria-label="สีขององค์ประกอบที่เลือก">
+                  <button
                   type="button"
                   role="radio"
                   aria-checked={!selectedWidget.accent}
@@ -1469,7 +1463,8 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
                   >
                     <i style={{ background: a.value }} />
                   </button>
-                ))}
+                  ))}
+                </div>
                 <label className="accent-custom" title="เลือกสีเอง">
                   <input
                     type="color"
@@ -1485,7 +1480,6 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
 
           <div className="builder-side-head">
             <h2>{editingId ? 'แก้ไของค์ประกอบ' : 'เพิ่มองค์ประกอบ'}</h2>
-            <span>{editingId ? 'บันทึกแล้วจะอัปเดตการ์ดเดิม' : `${pages.length} หน้า · ${widgets.length} องค์ประกอบในหน้านี้`}</span>
           </div>
 
           <label className="field">
@@ -1537,7 +1531,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
 
               {kind === 'multiline' ? (
                 <label className="field">
-                  <span>ตัวชี้วัด (เลือกหลายรายการ ค้าง Ctrl/⌘)</span>
+                  <span>ตัวชี้วัด (เลือกหลายรายการ)</span>
                   <select
                     multiple
                     size={6}
@@ -1645,13 +1639,6 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
                 <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === 'stacked' || kind === 'heatmap' ? 'วันนอนรายหอผู้ป่วย' : kind === 'gauge' ? 'อัตราสำคัญ' : METRIC_MAP.get(metricId)?.name ?? ''} />
               </label>
 
-              {kind === 'stacked' || kind === 'heatmap' ? (
-                <p className="builder-hint mini">แสดงวันนอนของ W.5, W.6, NS, ICU และ W.4 จากชุดข้อมูลกลาง · คลิกแท่ง/ช่องเพื่อเปิดตารางข้อมูล</p>
-              ) : null}
-              {kind === 'gauge' ? (
-                <p className="builder-hint mini">แสดง ER admit rate, OPD 1 admit rate และสัดส่วนวันนอน ICU ของเดือนที่เลือก</p>
-              ) : null}
-
               {kind === 'trend' || kind === 'grouped' ? (
                 <label className="check-inline builder-check">
                   <input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} />
@@ -1663,8 +1650,9 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
 
           <div className="field">
             <span>สีเน้นขององค์ประกอบ</span>
-            <div className="accent-row" role="radiogroup" aria-label="เลือกสีเน้นขององค์ประกอบ">
-              <button
+            <div className="accent-row">
+              <div className="accent-presets" role="radiogroup" aria-label="เลือกสีเน้นขององค์ประกอบ">
+                <button
                 type="button"
                 role="radio"
                 aria-checked={!widgetAccent}
@@ -1688,7 +1676,8 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
                 >
                   <i style={{ background: a.value }} />
                 </button>
-              ))}
+                ))}
+              </div>
               <label className="accent-custom" title="เลือกสีเอง">
                 <input
                   type="color"
@@ -1699,13 +1688,12 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
                 <span>สีเอง</span>
               </label>
             </div>
-            <small className="field-hint">มีผลเฉพาะองค์ประกอบนี้ · เว้นว่างเพื่อใช้สีตามสไตล์ของหน้า</small>
+            <small className="field-hint">เฉพาะองค์ประกอบนี้</small>
           </div>
 
           <div className="builder-divider" />
           <div className="builder-side-head">
             <h2>ตำแหน่งและขนาด</h2>
-            <span>ลากบนกระดาษ หรือกรอกตัวเลขก็ได้</span>
           </div>
           <div className="field-row">
             <label className="field">
@@ -1727,7 +1715,6 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
               <input type="number" min={MIN_H} max={100} step={1} value={rect.h} onChange={(e) => updateRect({ h: Number(e.target.value) })} />
             </label>
           </div>
-          <p className="builder-hint mini">ลากหัวการ์ดเพื่อย้าย · ลากจุดมุม/ขอบเพื่อปรับขนาด · กด Esc เพื่อยกเลิกการเลือก</p>
 
           {formError ? <p className="form-error">{formError}</p> : null}
 
@@ -1740,15 +1727,9 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
             ) : null}
           </div>
 
-          <p className="builder-hint">
-            ข้อมูลทุกองค์ประกอบดึงจากชุดข้อมูลกลางชุดเดียวกับหน้าแดชบอร์ด (นำเข้า {META.dataVersion})
-            ไม่มีการคัดลอกตัวเลขด้วยมือ
-          </p>
-
           <div className="builder-divider" />
           <div className="builder-side-head">
             <h2>หน้ากระดาษ</h2>
-            <span>ใช้กับการพิมพ์และ PDF</span>
           </div>
 
           <div className="field-row">
@@ -1804,8 +1785,9 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
 
           <div className="field">
             <span>สีเน้น</span>
-            <div className="accent-row" role="radiogroup" aria-label="เลือกสีเน้นของแดชบอร์ด">
-              <button
+            <div className="accent-row">
+              <div className="accent-presets" role="radiogroup" aria-label="เลือกสีเน้นของแดชบอร์ด">
+                <button
                 type="button"
                 role="radio"
                 aria-checked={!page.accent}
@@ -1829,7 +1811,8 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
                 >
                   <i style={{ background: a.value }} />
                 </button>
-              ))}
+                ))}
+              </div>
               <label className="accent-custom" title="เลือกสีเอง">
                 <input
                   type="color"
@@ -1840,7 +1823,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
                 <span>สีเอง</span>
               </label>
             </div>
-            <small className="field-hint">สไตล์เป็นขาวดำ · สีที่เลือกจะทับสีสไตล์ จนกว่าจะกด “ตามสไตล์”</small>
+            <small className="field-hint">สีที่เลือกจะทับสีสไตล์</small>
           </div>
 
           <div className="builder-checks">
@@ -1848,7 +1831,6 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
               <label className="switch-row">
                 <span className="switch-copy">
                   <b>แสดงหัวกระดาษ</b>
-                  <span>ชื่อรายงาน ช่วงข้อมูล และหน่วยงาน</span>
                 </span>
                 <input
                   type="checkbox"
@@ -1909,7 +1891,6 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
               <label className="switch-row">
                 <span className="switch-copy">
                   <b>แสดงท้ายกระดาษ</b>
-                  <span>ที่มา หน่วยงาน และรุ่นข้อมูล</span>
                 </span>
                 <input
                   type="checkbox"
@@ -1949,8 +1930,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
             <div>
               <h2>แดชบอร์ดของฉัน</h2>
               <span>
-                {pages.length} หน้า · {widgets.length} องค์ประกอบในหน้านี้ ·{' '}
-                {role === 'data' ? 'เห็นทุกหมวด' : 'ซ่อนหมวดคุณภาพ'} · {page.paper}{' '}
+                {pages.length} หน้า · {widgets.length} องค์ประกอบ · {page.paper}{' '}
                 {page.orientation === 'landscape' ? 'แนวนอน' : 'แนวตั้ง'}
               </span>
             </div>
@@ -1961,20 +1941,22 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
             </div>
           </div>
 
-          <div className="page-tabs" role="tablist" aria-label="หน้ากระดาษ">
-            {pages.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                role="tab"
-                aria-selected={p.id === activePageId}
-                className={`page-tab${p.id === activePageId ? ' active' : ''}`}
-                onClick={() => switchPage(p.id)}
-              >
-                <span>{p.name}</span>
-                <small>{p.widgets.length} การ์ด</small>
-              </button>
-            ))}
+          <div className="page-tabs">
+            <div className="page-tab-list" role="tablist" aria-label="หน้ากระดาษ">
+              {pages.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={p.id === activePageId}
+                  className={`page-tab${p.id === activePageId ? ' active' : ''}`}
+                  onClick={() => switchPage(p.id)}
+                >
+                  <span>{p.name}</span>
+                  <small>{p.widgets.length} การ์ด</small>
+                </button>
+              ))}
+            </div>
             <button type="button" className="btn small page-add" onClick={addPage}>+ เพิ่มหน้า</button>
             <label className="template-picker">
               <span>+ หน้าจากเทมเพลต</span>
@@ -2013,11 +1995,11 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
               </select>
             </label>
             <button type="button" className="btn small" onClick={arrangePage}>จัดหน้าให้พอดี</button>
-            <span className="paper-tools-hint">ลากหัวการ์ด = ย้าย · ลากมุม = ปรับขนาด · ลูกศร = ขยับ 0.5% (Shift = 2%) · Alt = ปิดช่วยจัดแนวชั่วคราว</span>
+            <span className="paper-tools-hint">ลากย้าย/ปรับขนาด · ลูกศรขยับ · Alt ปิดจัดแนว</span>
           </div>
 
           <div className="align-bar" role="toolbar" aria-label="จัดแนวองค์ประกอบที่เลือก">
-            <span className="align-label">จัดแนว{selectedId ? 'องค์ประกอบที่เลือก' : ' (เลือกการ์ดก่อน)'}</span>
+            <span className="align-label">จัดแนว</span>
             {ALIGN_BUTTONS.map((b) => (
               <button
                 key={b.mode}
@@ -2124,7 +2106,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
                     <div className="empty-canvas">
                       <Icon name="chart" size={28} />
                       <strong>หน้านี้ยังไม่มีองค์ประกอบ</strong>
-                      <span>เลือกประเภทและตัวชี้วัดจากด้านซ้าย แล้วกด “เพิ่มลงแดชบอร์ด”</span>
+                      <span>เพิ่มองค์ประกอบจากด้านซ้าย</span>
                     </div>
                   ) : null}
 
@@ -2365,7 +2347,7 @@ function WidgetBody({
             label={`${metric.name} · ${unit.short}`}
           />
         </div>
-        <p className="caption">คลิกจุดกราฟเพื่อเปิดตารางข้อมูลของเดือนนั้น</p>
+        <p className="caption">คลิกจุดเพื่อเปิดตาราง</p>
       </>
     );
   }
@@ -2389,7 +2371,7 @@ function WidgetBody({
             label={`${metric.name} แยกหน่วยงาน`}
           />
         </div>
-        <p className="caption">คลิกแท่งกราฟเพื่อเปิดตารางข้อมูลแต่ละหน่วยงาน</p>
+        <p className="caption">คลิกแท่งเพื่อเปิดตาราง</p>
       </>
     );
   }
@@ -2427,7 +2409,7 @@ function WidgetBody({
             label={`เปรียบเทียบ ${metric.name} กับปีก่อน`}
           />
         </div>
-        <p className="caption">แท่งคู่แนวตั้ง · {unit.short} · คลิกเดือนเพื่อเปิดตารางข้อมูล</p>
+        <p className="caption">คลิกเดือนเพื่อเปิดตาราง</p>
       </>
     );
   }
@@ -2457,7 +2439,7 @@ function WidgetBody({
             label="วันนอนรายเดือนแยกตามหอผู้ป่วย"
           />
         </div>
-        <p className="caption">แท่งซ้อนแนวตั้ง · คลิกเดือนเพื่อเปิดตารางวันนอน W.5</p>
+        <p className="caption">คลิกเดือนเพื่อเปิดตาราง W.5</p>
       </>
     );
   }
@@ -2488,7 +2470,7 @@ function WidgetBody({
           label="ความหนาแน่นวันนอนรายหอผู้ป่วยและเดือน"
           color={widget.accent}
         />
-        <p className="caption">คลิกช่องเพื่อเปิดตารางข้อมูล · “—” คือไม่มีข้อมูล ไม่ใช่ศูนย์</p>
+        <p className="caption">คลิกช่องเพื่อเปิดตาราง · — = ไม่มีข้อมูล</p>
       </>
     );
   }
@@ -2534,7 +2516,7 @@ function WidgetBody({
             },
           ]}
         />
-        <p className="caption">คำนวณจากตัวตั้ง ÷ ตัวหารของเดือนที่เลือก · คลิกมาตรวัดเพื่อเปิดตารางข้อมูล</p>
+        <p className="caption">คลิกมาตรวัดเพื่อเปิดตาราง</p>
       </>
     );
   }
@@ -2566,7 +2548,7 @@ function WidgetBody({
             label={`${metric.name} · ${unit.short} (พื้นที่)`}
           />
         </div>
-        <p className="caption">พื้นที่ใต้เส้นแสดงขนาดของค่า · คลิกจุดกราฟเพื่อเปิดตารางข้อมูลของเดือนนั้น</p>
+        <p className="caption">คลิกจุดเพื่อเปิดตาราง</p>
       </>
     );
   }
@@ -2609,9 +2591,7 @@ function WidgetBody({
             label={byMetric ? `หลายตัวชี้วัด · ${unit.short}` : `${metric.name} หลายหน่วยงาน`}
           />
         </div>
-        <p className="caption">
-          {byMetric ? 'เปรียบเทียบหลายตัวชี้วัดของหน่วยงานเดียว' : 'เปรียบเทียบหลายหน่วยงานของตัวชี้วัดเดียว'} · คลิกจุดกราฟเพื่อเปิดตารางของชุดแรก
-        </p>
+        <p className="caption">คลิกจุดเพื่อเปิดตาราง</p>
       </>
     );
   }
@@ -2637,7 +2617,7 @@ function WidgetBody({
             onSelect={(uid) => onOpen({ unitId: uid, metricId: metric.id, period: p })}
           />
         </div>
-        <p className="caption">สัดส่วนนับเฉพาะหน่วยที่มีค่า · หน่วยที่ไม่มีข้อมูลไม่ถูกนับเป็นศูนย์ · คลิกรายการเพื่อเปิดตารางข้อมูล</p>
+        <p className="caption">คลิกเพื่อเปิดตาราง</p>
       </>
     );
   }
@@ -2667,7 +2647,7 @@ function WidgetBody({
             <RateList rows={b.rows} compact />
           </div>
         ))}
-        <p className="caption">อัตรา = ตัวตั้ง ÷ ตัวหาร ของช่วงที่เลือก · “—” คือคำนวณไม่ได้ ไม่ใช่ศูนย์ · คลิกแถวเพื่อเปิดตารางข้อมูล</p>
+        <p className="caption">— = คำนวณไม่ได้ · คลิกแถวเพื่อเปิดตาราง</p>
       </>
     );
   }
@@ -2694,7 +2674,7 @@ function WidgetBody({
         <div className="widget-chart">
           <GaugeChart label={`${metric.name} ÷ ${denom.name}`} items={items} />
         </div>
-        <p className="caption">อัตรา (%) = ตัวตั้ง ÷ ตัวหาร ของเดือนที่เลือก · ไม่แสดงค่าเมื่อด้านใดด้านหนึ่งไม่มีข้อมูล</p>
+        <p className="caption">คลิกเพื่อเปิดตาราง</p>
       </>
     );
   }

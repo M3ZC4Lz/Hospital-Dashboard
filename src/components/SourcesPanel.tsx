@@ -10,8 +10,6 @@ export function SourcesPanel({ primarySources, referenceSources }: { primarySour
   return (
     <section className="panel w12 source-panel">
       <PanelHead
-        num={16}
-        en="DATA SOURCES & LINEAGE"
         th="แหล่งข้อมูลและการเชื่อมโยง"
         right={<span className="panel-chip">{META.sheetCount} ชีต · {META.dataVersion}</span>}
       />

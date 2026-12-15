@@ -9,8 +9,8 @@ export interface AlertItem {
 
 export function AlertPanel({ alerts }: { alerts: AlertItem[] }) {
   return (
-    <section className="panel w8">
-      <PanelHead num={15} en="HOSPITAL ALERT & ACTION" th="แจ้งเตือนและสิ่งที่ต้องดำเนินการ" right={<span className="panel-chip">{alerts.filter((a) => a.tone === 'red').length} เร่งด่วน</span>} />
+    <section className="panel w12">
+      <PanelHead th="แจ้งเตือนและสิ่งที่ต้องดำเนินการ" right={<span className="panel-chip">{alerts.filter((a) => a.tone === 'red' || a.tone === 'amber').length} ต้องตรวจ</span>} />
       <div className="alert-list">
         {alerts.map((a) => (
           <div className={`alert-row tone-${a.tone}`} key={a.title}>

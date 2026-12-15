@@ -31,9 +31,8 @@ export function WardMetricPicker({
       >
         <header className="modal-head">
           <div>
-            <p className="eyebrow">WARD DATA</p>
             <h2 id="ward-pick-title">เลือกตัวชี้วัด · {unitName}</h2>
-            <p className="data-subtitle">งวด {periodLabel(period)} · เลือกข้อมูลที่ต้องการเปิดตาราง</p>
+            <p className="data-subtitle">งวด {periodLabel(period)} · เลือกข้อมูลเพื่อเปิดตาราง</p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="ปิด">×</button>
         </header>

@@ -140,7 +140,6 @@ export function DataTableModal({
       >
         <header className="modal-head">
           <div>
-            <p className="eyebrow">DATA TABLE</p>
             <h2>ตารางข้อมูล</h2>
             <p className="data-subtitle">
               {metric.name}

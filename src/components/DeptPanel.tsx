@@ -13,7 +13,7 @@ interface Props {
 export function DeptPanel({ last, items, selectedId, onSelect }: Props) {
   return (
     <section className="panel w5">
-      <PanelHead num={3} en="PATIENT BY DEPARTMENT" th="จำนวนผู้รับบริการแยกตามหน่วยงาน" right={<span className="panel-chip">{periodLabel(last)}</span>} />
+      <PanelHead th="จำนวนผู้รับบริการแยกตามหน่วยงาน" right={<span className="panel-chip">{periodLabel(last)}</span>} />
       <BarChart
         items={items}
         selected={selectedId}
@@ -21,7 +21,7 @@ export function DeptPanel({ last, items, selectedId, onSelect }: Props) {
         formatValue={(v) => nf(v)}
         label="จำนวนผู้รับบริการตามหน่วยงาน"
       />
-      <p className="caption">คน/ราย ตามหน่วยบริการ · บางหน่วยงานนับคนต่างนิยาม (LR = มารดา, NS = ทารก) จึงไม่ควรนำไปบวกเป็นยอดเดียว</p>
+      <p className="caption">บางหน่วยนับต่างนิยาม (LR = มารดา, NS = ทารก) ไม่ควรบวกเป็นยอดเดียว</p>
     </section>
   );
 }

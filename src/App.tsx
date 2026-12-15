@@ -10,7 +10,7 @@ const Users = lazy(() => import('./pages/Users'));
 const Dictionary = lazy(() => import('./pages/Dictionary'));
 const Entry = lazy(() => import('./pages/Entry'));
 const Records = lazy(() => import('./pages/Records'));
-import { DATA, IS_SAMPLE_DATA, META, ROLES, dateLabel, periodLabel } from './lib/model';
+import { IS_SAMPLE_DATA, META, ROLES, dateLabel } from './lib/model';
 import type { RoleId } from './lib/model';
 import { unresolvedConflicts, useConflictRegistry } from './lib/conflicts';
 import { dataSourceInfo, switchToFileData, isFileMode, switchToLiveData } from './lib/dataSource';
@@ -26,25 +26,19 @@ function EntryDenied({ onBack }: { onBack: () => void }) {
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">MONTHLY DATA ENTRY</div>
           <h1>ไม่มีสิทธิ์เข้าถึงการกรอกข้อมูล</h1>
-          <p className="page-sub">สิทธิ์ผู้บริหารใช้ดูรายงานได้อย่างเดียว ไม่สามารถเปิดหรือบันทึกหน้าข้อมูลรายเดือน</p>
+          <p className="page-sub">หน้านี้ใช้ได้เฉพาะพยาบาลวิชาชีพและผู้รับผิดชอบข้อมูล</p>
         </div>
-      </div>
-      <div className="notice info">
-        <strong>หน้านี้ใช้สำหรับพยาบาลวิชาชีพและผู้รับผิดชอบข้อมูล</strong>
-        <span>หากต้องการแก้ไขข้อมูล กรุณาสลับสิทธิ์เป็นผู้รับผิดชอบข้อมูล หรือติดต่อผู้ดูแลระบบ</span>
       </div>
       <button type="button" className="btn primary" onClick={onBack}>กลับแดชบอร์ด</button>
     </div>
   );
 }
 
-const NAV: { id: PageId; label: string; hint: string; icon: ReactNode }[] = [
+const NAV: { id: PageId; label: string; icon: ReactNode }[] = [
   {
     id: 'dashboard',
     label: 'แดชบอร์ด',
-    hint: 'ภาพรวมและแนวโน้ม',
     icon: (
       <svg viewBox="0 0 20 20" aria-hidden="true">
         <rect x="2.5" y="2.5" width="6" height="6" rx="1.5" />
@@ -57,7 +51,6 @@ const NAV: { id: PageId; label: string; hint: string; icon: ReactNode }[] = [
   {
     id: 'report',
     label: 'รายงานสรุป',
-    hint: 'พิมพ์หรือบันทึก PDF',
     icon: (
       <svg viewBox="0 0 20 20" aria-hidden="true">
         <path d="M5 2.5h7l3 3v12H5Z" />
@@ -68,7 +61,6 @@ const NAV: { id: PageId; label: string; hint: string; icon: ReactNode }[] = [
   {
     id: 'entry',
     label: 'กรอกข้อมูล',
-    hint: 'บันทึกรายเดือนและเผยแพร่',
     icon: (
       <svg viewBox="0 0 20 20" aria-hidden="true">
         <path d="M4 3.5h8.5A2.5 2.5 0 0 1 15 6v10.5H6.5A2.5 2.5 0 0 1 4 14Z" />
@@ -79,7 +71,6 @@ const NAV: { id: PageId; label: string; hint: string; icon: ReactNode }[] = [
   {
     id: 'records',
     label: 'ตารางข้อมูล',
-    hint: 'ดูค่าที่กรอกและนำเข้า',
     icon: (
       <svg viewBox="0 0 20 20" aria-hidden="true">
         <rect x="2.5" y="3.5" width="15" height="13" rx="1.5" />
@@ -90,7 +81,6 @@ const NAV: { id: PageId; label: string; hint: string; icon: ReactNode }[] = [
   {
     id: 'builder',
     label: 'จัดเรียงแดชบอร์ด',
-    hint: 'เลือกข้อมูลและองค์ประกอบเอง',
     icon: (
       <svg viewBox="0 0 20 20" aria-hidden="true">
         <path d="M3 5h14M3 10h14M3 15h14" />
@@ -103,7 +93,6 @@ const NAV: { id: PageId; label: string; hint: string; icon: ReactNode }[] = [
   {
     id: 'explorer',
     label: 'สำรวจข้อมูล',
-    hint: 'เลือกคอลัมน์และสรุป',
     icon: (
       <svg viewBox="0 0 20 20" aria-hidden="true">
         <path d="M3 4h14M3 8h9M3 12h12M3 16h7" />
@@ -113,7 +102,6 @@ const NAV: { id: PageId; label: string; hint: string; icon: ReactNode }[] = [
   {
     id: 'quality',
     label: 'คุณภาพข้อมูล',
-    hint: 'ความขัดแย้งและการนำเข้า',
     icon: (
       <svg viewBox="0 0 20 20" aria-hidden="true">
         <path d="M10 2.5 16.5 5v5c0 4-2.8 6.4-6.5 7.5C6.3 16.4 3.5 14 3.5 10V5Z" />
@@ -124,7 +112,6 @@ const NAV: { id: PageId; label: string; hint: string; icon: ReactNode }[] = [
   {
     id: 'users',
     label: 'ผู้ใช้',
-    hint: 'สิทธิ์และหน่วยงาน',
     icon: (
       <svg viewBox="0 0 20 20" aria-hidden="true">
         <circle cx="7.5" cy="6.5" r="2.5" />
@@ -137,7 +124,6 @@ const NAV: { id: PageId; label: string; hint: string; icon: ReactNode }[] = [
   {
     id: 'dictionary',
     label: 'พจนานุกรม',
-    hint: 'ตัวชี้วัดและหน่วยงาน',
     icon: (
       <svg viewBox="0 0 20 20" aria-hidden="true">
         <path d="M4 3.5h9.5A2.5 2.5 0 0 1 16 6v10.5H6.5A2.5 2.5 0 0 1 4 14Z" />
@@ -270,29 +256,15 @@ export default function App() {
               aria-current={page === item.id ? 'page' : undefined}
             >
               <span className="nav-icon">{item.icon}</span>
-              <span>
-                <span className="nav-label">
-                  {item.label}
-                  {item.id === 'quality' && openHigh > 0 ? (
-                    <span className="nav-badge" title={`${openHigh} รายการสำคัญยังไม่ยืนยัน`}>{openHigh}</span>
-                  ) : null}
-                </span>
-                <span className="nav-hint">{item.hint}</span>
+              <span className="nav-label">
+                {item.label}
+                {item.id === 'quality' && openHigh > 0 ? (
+                  <span className="nav-badge" title={`${openHigh} รายการสำคัญยังไม่ยืนยัน`}>{openHigh}</span>
+                ) : null}
               </span>
             </button>
           ))}
         </nav>
-
-        <div className="sidebar-foot">
-          <div className="sidebar-note">
-            <strong>ข้อมูลรวมเท่านั้น</strong>
-            <span>ระดับเดือน · หน่วยงาน · ตัวชี้วัด ไม่มีข้อมูลผู้ป่วยรายบุคคล</span>
-          </div>
-          <div className="sidebar-meta">
-            <span>{META.dataVersion}</span>
-            <span>นำเข้า {dateLabel(META.importedAt)}</span>
-          </div>
-        </div>
       </aside>
 
       <div className="main-wrap">
@@ -311,9 +283,6 @@ export default function App() {
               {isFileMode() ? 'กลับไปข้อมูลสด' : 'ใช้ไฟล์สำรอง'}
             </button>
             {IS_SAMPLE_DATA ? <span className="pill strong">ข้อมูลทดสอบ</span> : null}
-            <span className="topbar-meta">
-              {META.department} · ข้อมูลถึง {periodLabel(META.coverageEnd)}
-            </span>
           </div>
           <div className="topbar-right">
             {presenting ? (
@@ -342,11 +311,7 @@ export default function App() {
                   ออกจากทุกเครื่อง
                 </button>
               </>
-            ) : (
-              <span className="pill soft" title="โหมดอ่านไฟล์สำรองในเครื่อง แก้ไขไม่ได้">
-                โหมดไฟล์สำรอง
-              </span>
-            )}
+            ) : null}
           </div>
         </header>
 
@@ -376,7 +341,7 @@ export default function App() {
                 <div className="page">
                   <div className="notice warn">
                     <strong>ไม่มีสิทธิ์จัดการผู้ใช้</strong>
-                    <span>หน้านี้เปิดได้เฉพาะสิทธิ์ “ผู้รับผิดชอบข้อมูล”</span>
+                    <span>ใช้ได้เฉพาะผู้รับผิดชอบข้อมูล</span>
                   </div>
                 </div>
               )
@@ -386,10 +351,7 @@ export default function App() {
 
           <footer className="footer">
             <div>
-              <strong>แหล่งข้อมูล:</strong> {META.sourceFile} · นำเข้า {dateLabel(META.importedAt)} · รุ่น {META.dataVersion}
-            </div>
-            <div>
-              ตัวเลขที่ขัดแย้งระหว่างชีตถูกตั้งสถานะ “รอผู้รับผิดชอบยืนยัน” และไม่ถูกเผยแพร่ · {DATA.meta.privacy}
+              <strong>ที่มา:</strong> {META.sourceFile} · นำเข้า {dateLabel(META.importedAt)} · รุ่น {META.dataVersion}
             </div>
           </footer>
         </main>
