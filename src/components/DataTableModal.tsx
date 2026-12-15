@@ -44,7 +44,9 @@ export function DataTableModal({
   const unit = DATA.units.find((u) => u.id === query.unitId);
   const clicked = unit ? cell(unit.id, query.metricId, query.period) : undefined;
   const sourceRow =
-    clicked ?? DATA.rows.find((r) => r[2] === query.metricId && r[0] === query.period);
+    clicked ??
+    DATA.rows.find((r) => r[2] === query.metricId && r[0] === query.period) ??
+    DATA.rows.find((r) => r[2] === query.metricId);
   const sheetName = sourceRow ? DATA.sources[sourceRow[5]]?.sheet : '';
   const isAll = query.unitId === 'ALL';
 
