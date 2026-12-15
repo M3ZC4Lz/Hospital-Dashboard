@@ -47,6 +47,7 @@ import { YoyPanel } from '../components/YoyPanel';
 import { KpiPanel } from '../components/KpiPanel';
 import { DEPT_UNITS, EVENT_DEFS, deltaFor, readDashboardView } from '../lib/dashboardView';
 import { BedOccupancyPanel, RateGroupPanel, SeasonalityPanel } from '../components/AnalysisPanels';
+import { SmallMultiplesPanel } from '../components/SmallMultiplesPanel';
 import { everyRateComputable } from '../lib/rates';
 
 interface Props {
@@ -867,6 +868,17 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
             const dept = DEPT_UNITS.find((d) => d.unit === id);
             if (dept) setDataQuery({ unitId: id, metricId: dept.metric, period: last });
           }}
+        />
+        </Part>
+
+        <Part views={['exec', 'ops', 'deep']} view={view}>
+        <SmallMultiplesPanel
+          role={role}
+          currentMetricId={metricId}
+          periods={periods}
+          threshold={threshold}
+          selectedUnitId={selectedUnitId}
+          onSelectUnit={handleUnitChange}
         />
         </Part>
 
