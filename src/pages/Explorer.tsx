@@ -21,6 +21,7 @@ import {
 } from '../lib/model';
 import type { RoleId, Status } from '../lib/model';
 import { downloadCsv, toCsvWithMeta } from '../lib/csv';
+import { Sparkline } from '../components/Sparkline';
 
 type GroupBy = 'month' | 'quarter' | 'year' | 'unit';
 type SortKey = 'period' | 'value';
@@ -142,6 +143,23 @@ export default function Explorer({ role, threshold }: { role: RoleId; threshold:
   }, [metricId, units, from, to, groupBy, sort, dir, showEmpty]);
 
   const scopeUnits = units.length ? units : unitsWithMetric(metric.id);
+  const showTrend = groupBy === 'unit';
+
+  // แนวโน้มรายเดือนต่อหน่วยงาน — ค่าไม่มีข้อมูลและค่าที่ถูกปกปิดเป็น null เพื่อไม่ให้กราฟเปิดเผยค่า
+  const trends = useMemo(() => {
+    const map = new Map<string, (number | null)[]>();
+    for (const u of scopeUnits) {
+      map.set(
+        u,
+        periods.map((p) => {
+          const v = cell(u, metric.id, p)?.[3] ?? null;
+          if (v !== null && metric.category === 'quality' && v > 0 && v < threshold) return null;
+          return v;
+        }),
+      );
+    }
+    return map;
+  }, [scopeUnits, periods, metric.id, metric.category, threshold]);
 
   const results = useMemo<ResultRow[]>(() => {
     const out: ResultRow[] = [];
@@ -511,6 +529,7 @@ export default function Explorer({ role, threshold }: { role: RoleId; threshold:
                 {columns.unit && <th>หน่วยงาน</th>}
                 {columns.metric && <th>ตัวชี้วัด</th>}
                 {columns.value && <th className="right">ค่า</th>}
+                {showTrend && <th>แนวโน้มรายเดือน</th>}
                 {columns.measure && <th>หน่วย</th>}
                 {columns.status && <th>สถานะ</th>}
                 {columns.source && <th>แหล่งข้อมูล</th>}
@@ -528,6 +547,18 @@ export default function Explorer({ role, threshold }: { role: RoleId; threshold:
                     {columns.unit && <td>{unit?.short ?? r.unitId}</td>}
                     {columns.metric && <td className="muted-cell">{metric.name}</td>}
                     {columns.value && <td className={`right strong${shown.suppressed ? ' suppressed' : ''}`}>{shown.text}</td>}
+                    {showTrend && (
+                      <td>
+                        {trends.get(r.unitId)?.some((v) => v !== null) ? (
+                          <Sparkline
+                            values={trends.get(r.unitId) ?? []}
+                            label={`แนวโน้มรายเดือน ${unit?.short ?? r.unitId} · ${metric.name}`}
+                          />
+                        ) : (
+                          <span className="muted-cell" title="ไม่มีข้อมูลหรือถูกปกปิด">—</span>
+                        )}
+                      </td>
+                    )}
                     {columns.measure && <td>{metric.unit}</td>}
                     {columns.status && <td><span className={`status s-${r.status}`}>{statusLabel(r.status)}</span></td>}
                     {columns.source && <td className="muted-cell">{r.source}</td>}
@@ -535,11 +566,15 @@ export default function Explorer({ role, threshold }: { role: RoleId; threshold:
                 );
               })}
               {pageRows.length === 0 ? (
-                <tr><td colSpan={7} className="empty-cell">ไม่พบข้อมูลตามตัวกรองที่เลือก</td></tr>
+                <tr><td colSpan={showTrend ? 8 : 7} className="empty-cell">ไม่พบข้อมูลตามตัวกรองที่เลือก</td></tr>
               ) : null}
             </tbody>
           </table>
         </div>
+
+        {showTrend ? (
+          <p className="caption">เส้นขาด = งวดที่ไม่มีข้อมูลหรือถูกปกปิด (&lt;N) ไม่ใช่ศูนย์</p>
+        ) : null}
 
         <div className="pager">
           <span className="muted">หน้า {current + 1} จาก {pageCount}</span>

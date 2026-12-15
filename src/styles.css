@@ -1423,7 +1423,7 @@ table.data .strong,
 
 .s-check {
   background: var(--red-soft);
-  color: var(--red);
+  color: #b91c1c;
 }
 
 .status-legend {
@@ -2226,6 +2226,11 @@ body.presenting .page-sub {
 .sm-gap { stroke: #cbd5e1; stroke-width: 2; stroke-dasharray: 2 2; }
 .sm-line { fill: none; stroke: #0f766e; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sm-dot { fill: #0f766e; }
+
+.sparkline { display: block; width: 96px; height: 28px; }
+.spark-base { stroke: #e2e8f0; stroke-width: 1; }
+.spark-line { fill: none; stroke: #0f766e; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.spark-dot { fill: #0f766e; }
 
 .mini-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .mini-stats.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }

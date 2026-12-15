@@ -110,6 +110,18 @@ test('บันทึกข้อมูลรายเดือนแล้ว�
   await expect(page.getByLabel('รับใหม่', { exact: true })).toHaveValue('98');
 });
 
+test('Explorer จัดกลุ่มตามหน่วยงานแสดงคอลัมน์แนวโน้มรายเดือน', async ({ page }) => {
+  await login(page, 'pilot-data');
+  await page.goto('/?page=explorer&metric=ward_bed_days&group=unit');
+  await expect(page.getByRole('heading', { name: 'ผลลัพธ์' })).toBeVisible();
+
+  const table = page.locator('table.data').first();
+  await expect(table.getByRole('columnheader', { name: 'แนวโน้มรายเดือน' })).toBeVisible();
+  const sparklines = table.locator('.sparkline');
+  await expect(sparklines).toHaveCount(5);
+  await expect(sparklines.first()).toHaveAttribute('aria-label', /แนวโน้มรายเดือน/);
+});
+
 test('หน้าหลัก หน้ากรอกข้อมูล และรายงานไม่ล้นแนวนอนบนมือถือ', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page);
@@ -140,6 +152,7 @@ test('หน้าหลักไม่มี accessibility violation ระด�
     '/?page=quality',
     '/?page=users',
     '/?page=explorer',
+    '/?page=explorer&metric=ward_bed_days&group=unit',
     '/?page=builder',
     '/?page=dictionary',
     '/?page=entry&period=2026-11&unit=W5',
