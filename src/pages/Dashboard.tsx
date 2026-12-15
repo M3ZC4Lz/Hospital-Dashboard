@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { TrendSeries } from '../components/Charts';
 import { DataTableModal } from '../components/DataTableModal';
@@ -111,7 +111,32 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
     options: { id: string; label: string }[];
   } | null>(null);
   const [compare, setCompare] = useState(initialView.compare);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const rangeRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const { registry } = useConflictRegistry();
+
+  useEffect(() => {
+    if (!rangeOpen && !menuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (rangeOpen && !rangeRef.current?.contains(target)) setRangeOpen(false);
+      if (menuOpen && !menuRef.current?.contains(target)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setRangeOpen(false);
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [rangeOpen, menuOpen]);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -729,18 +754,38 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       <div className="dash-toolbar no-print">
         <div className="dash-toolbar-row">
           <div className="filters inline">
-            <label className="field">
-              <span>ตั้งแต่</span>
-              <select value={from} onChange={(e) => { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value); }}>
-                {MONTHLY_2026.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
-              </select>
-            </label>
-            <label className="field">
-              <span>ถึง</span>
-              <select value={to} onChange={(e) => { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value); }}>
-                {MONTHLY_2026.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
-              </select>
-            </label>
+            <div className="toolbar-popover" ref={rangeRef}>
+              <button
+                type="button"
+                className={`btn range-btn${rangeOpen ? ' is-open' : ''}`}
+                aria-expanded={rangeOpen}
+                aria-controls="dash-range-panel"
+                onClick={() => {
+                  setRangeOpen((open) => !open);
+                  setMenuOpen(false);
+                }}
+              >
+                <span className="range-label">ช่วงเวลา</span>
+                <span className="range-value">{periodShort(from)} – {periodShort(to)}</span>
+                <span className="toolbar-caret" aria-hidden="true">▾</span>
+              </button>
+              {rangeOpen ? (
+                <div id="dash-range-panel" className="toolbar-panel range-panel" aria-label="เลือกช่วงเวลา">
+                  <label className="field">
+                    <span>ตั้งแต่</span>
+                    <select value={from} onChange={(e) => { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value); }}>
+                      {MONTHLY_2026.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>ถึง</span>
+                    <select value={to} onChange={(e) => { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value); }}>
+                      {MONTHLY_2026.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
+                    </select>
+                  </label>
+                </div>
+              ) : null}
+            </div>
             <label className="field">
               <span>หมวด</span>
               <select
@@ -764,11 +809,52 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
             <button type="button" className="btn" onClick={togglePresenting}>
               {presenting ? 'ออกจากโหมดนำเสนอ' : 'โหมดนำเสนอ'}
             </button>
-            <button type="button" className="btn" onClick={copyView}>
-              {viewCopied === null ? 'คัดลอกลิงก์' : viewCopied ? 'คัดลอกแล้ว' : 'คัดลอกไม่สำเร็จ'}
-            </button>
-            <button type="button" className="btn" onClick={() => window.print()} title="เปิดหน้าต่างพิมพ์ — เลือก “บันทึกเป็น PDF” เพื่อส่งออก">พิมพ์ / บันทึก PDF</button>
-            <button type="button" className="btn primary" onClick={exportCsv}>ส่งออก CSV</button>
+            <div className="toolbar-popover" ref={menuRef}>
+              <button
+                type="button"
+                className={`btn primary menu-btn${menuOpen ? ' is-open' : ''}`}
+                aria-expanded={menuOpen}
+                aria-controls="dash-actions-menu"
+                onClick={() => {
+                  setMenuOpen((open) => !open);
+                  setRangeOpen(false);
+                }}
+              >
+                ส่งออก / แชร์
+                <span className="toolbar-caret" aria-hidden="true">▾</span>
+              </button>
+              {menuOpen ? (
+                <div id="dash-actions-menu" className="toolbar-panel action-menu" aria-label="ส่งออกและแชร์">
+                  <button
+                    type="button"
+                    className="action-item"
+                    onClick={() => { setMenuOpen(false); copyView(); }}
+                  >
+                    คัดลอกลิงก์
+                  </button>
+                  <button
+                    type="button"
+                    className="action-item"
+                    onClick={() => { setMenuOpen(false); window.print(); }}
+                    title="เปิดหน้าต่างพิมพ์ — เลือก “บันทึกเป็น PDF” เพื่อส่งออก"
+                  >
+                    พิมพ์ / บันทึก PDF
+                  </button>
+                  <button
+                    type="button"
+                    className="action-item"
+                    onClick={() => { setMenuOpen(false); exportCsv(); }}
+                  >
+                    ส่งออก CSV
+                  </button>
+                </div>
+              ) : null}
+            </div>
+            {viewCopied !== null ? (
+              <span className="copy-status" role="status">
+                {viewCopied ? 'คัดลอกลิงก์แล้ว' : 'คัดลอกไม่สำเร็จ'}
+              </span>
+            ) : null}
           </div>
         </div>
         <div className="field unit-filter">

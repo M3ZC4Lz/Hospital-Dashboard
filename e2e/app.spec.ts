@@ -171,6 +171,31 @@ test('แผงแดชบอร์ดสลับมุมมองกรา�
   await expect(waterfallPanel.locator('.alt-table tbody tr').last()).toContainText('579');
 });
 
+test('แถบเครื่องมือแดชบอร์ดรวมปุ่มส่งออกในเมนู และเลือกช่วงเวลาได้', async ({ page }) => {
+  await login(page, 'pilot-data');
+  await page.goto('/?page=dashboard');
+  await page.waitForLoadState('networkidle');
+
+  await expect(page.getByRole('button', { name: 'พิมพ์ / บันทึก PDF' })).toHaveCount(0);
+  const rangeButton = page.getByRole('button', { name: /ช่วงเวลา/ });
+  await rangeButton.click();
+  await page.locator('#dash-range-panel select').nth(1).selectOption('2026-03');
+  await expect(rangeButton).toContainText('มี.ค.');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#dash-range-panel')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'ส่งออก / แชร์' }).click();
+  const menu = page.locator('#dash-actions-menu');
+  await expect(menu.getByRole('button', { name: 'คัดลอกลิงก์' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'พิมพ์ / บันทึก PDF' })).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    menu.getByRole('button', { name: 'ส่งออก CSV' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.csv$/);
+  await expect(menu).toHaveCount(0);
+});
+
 test('หน้าหลัก หน้ากรอกข้อมูล และรายงานไม่ล้นแนวนอนบนมือถือ', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page);
