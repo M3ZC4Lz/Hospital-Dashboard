@@ -1,4 +1,4 @@
-﻿import { AltTable, TrendChart } from './Charts';
+﻿import { AltTable, ChartTableSwitch, TrendChart } from './Charts';
 import type { TrendSeries } from './Charts';
 import { Icon } from './Icons';
 import { PanelHead } from './PanelHead';
@@ -86,39 +86,48 @@ export function TrendPanel({
               </div>
             }
           />
-          <div className="chart-legend">
-            {trend.map((s) => (
-              <span key={s.label} className="legend-item">
-                <i className={s.dashed ? 'swatch dashed' : 'swatch'} /> {s.label}
-              </span>
-            ))}
-            <span className="legend-note">{metric.unit} · {unit.short}</span>
-          </div>
-          <TrendChart
-            series={trend}
-            periods={periods}
-            selected={selectedPeriod}
-            onSelect={onSelectPeriod}
-            formatValue={(v) => nf(v)}
+          <ChartTableSwitch
             label={`แนวโน้ม ${metric.name} ของ ${unit.name}`}
-          />
-          {selectedRow ? (
-            <div className="point-detail">
-              <Icon name="chart" size={14} />
-              <span>{periodLabel(selectedRow.period)}</span>
-              <b>{display(metric, selectedRow.value, selectedRow.status, threshold).text} {metric.unit}</b>
-              <span className="muted">{effectiveUnitShort(selectedRow.unitId)} · {selectedRow.source} · {statusLabel(selectedRow.status)}</span>
-            </div>
-          ) : null}
-          <AltTable
-            open={false}
-            caption={`${metric.name} · ${unit.short}`}
-            columns={['ช่วงเวลา', 'ค่า', 'หน่วย', 'สถานะ']}
-            highlight={selectedPeriod ?? undefined}
-            rows={trend[0].points.map((p) => ({
-              key: p.period,
-              cells: [periodLabel(p.period), display(metric, p.value, p.status, threshold).text, metric.unit, statusLabel(p.status)],
-            }))}
+            chart={
+              <>
+                <div className="chart-legend">
+                  {trend.map((s) => (
+                    <span key={s.label} className="legend-item">
+                      <i className={s.dashed ? 'swatch dashed' : 'swatch'} /> {s.label}
+                    </span>
+                  ))}
+                  <span className="legend-note">{metric.unit} · {unit.short}</span>
+                </div>
+                <TrendChart
+                  series={trend}
+                  periods={periods}
+                  selected={selectedPeriod}
+                  onSelect={onSelectPeriod}
+                  formatValue={(v) => nf(v)}
+                  label={`แนวโน้ม ${metric.name} ของ ${unit.name}`}
+                />
+                {selectedRow ? (
+                  <div className="point-detail">
+                    <Icon name="chart" size={14} />
+                    <span>{periodLabel(selectedRow.period)}</span>
+                    <b>{display(metric, selectedRow.value, selectedRow.status, threshold).text} {metric.unit}</b>
+                    <span className="muted">{effectiveUnitShort(selectedRow.unitId)} · {selectedRow.source} · {statusLabel(selectedRow.status)}</span>
+                  </div>
+                ) : null}
+              </>
+            }
+            table={
+              <AltTable
+                open
+                caption={`${metric.name} · ${unit.short}`}
+                columns={['ช่วงเวลา', 'ค่า', 'หน่วย', 'สถานะ']}
+                highlight={selectedPeriod ?? undefined}
+                rows={trend[0].points.map((p) => ({
+                  key: p.period,
+                  cells: [periodLabel(p.period), display(metric, p.value, p.status, threshold).text, metric.unit, statusLabel(p.status)],
+                }))}
+              />
+            }
           />
         </section>
     </>

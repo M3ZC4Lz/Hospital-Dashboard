@@ -140,6 +140,37 @@ test('แดชบอร์ดมุมมองเจาะลึกแสด�
   await expect(page.getByText('ขีดดำ = เกณฑ์เป้าหมาย').first()).toBeVisible();
 });
 
+test('แผงแดชบอร์ดสลับมุมมองกราฟและตารางได้', async ({ page }) => {
+  await login(page, 'pilot-data');
+  await page.goto('/?page=dashboard');
+  await page.waitForLoadState('networkidle');
+
+  const trendPanel = page.locator('section.panel').filter({ hasText: 'แนวโน้มจำนวนผู้รับบริการ' });
+  await expect(trendPanel.locator('.trend')).toBeVisible();
+  await trendPanel.getByRole('button', { name: 'ตาราง', exact: true }).click();
+  await expect(trendPanel.locator('.trend')).toHaveCount(0);
+  await expect(trendPanel.locator('.alt-table')).toBeVisible();
+  await expect(trendPanel.getByRole('button', { name: 'ตาราง', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await trendPanel.getByRole('button', { name: 'กราฟ', exact: true }).click();
+  await expect(trendPanel.locator('.trend')).toBeVisible();
+
+  await page.goto('/?page=dashboard&view=deep&from=2026-01&to=2026-10');
+  await page.waitForLoadState('networkidle');
+
+  const yoyPanel = page.locator('section.panel').filter({ hasText: 'เปรียบเทียบปี 2568 กับ 2569 รายเดือน' });
+  await expect(yoyPanel.locator('.dumbbell')).toBeVisible();
+  await yoyPanel.getByRole('button', { name: 'ตาราง', exact: true }).click();
+  await expect(yoyPanel.locator('.dumbbell')).toHaveCount(0);
+  await expect(yoyPanel.locator('.alt-table tbody tr')).toHaveCount(10);
+
+  const waterfallPanel = page.locator('section.panel').filter({ hasText: 'การเปลี่ยนแปลงวันนอน' });
+  await expect(waterfallPanel.locator('.waterfall')).toBeVisible();
+  await waterfallPanel.getByRole('button', { name: 'ตาราง', exact: true }).click();
+  await expect(waterfallPanel.locator('.waterfall')).toHaveCount(0);
+  await expect(waterfallPanel.locator('.alt-table')).toBeVisible();
+  await expect(waterfallPanel.locator('.alt-table tbody tr').last()).toContainText('579');
+});
+
 test('หน้าหลัก หน้ากรอกข้อมูล และรายงานไม่ล้นแนวนอนบนมือถือ', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page);

@@ -1,5 +1,5 @@
 import { Icon } from './Icons';
-import { DumbbellChart } from './Charts';
+import { AltTable, ChartTableSwitch, DumbbellChart } from './Charts';
 import { PanelHead } from './PanelHead';
 import { nf, periodShort } from '../lib/model';
 
@@ -28,6 +28,8 @@ export function YoyPanel({
   selectedPeriod,
   onSelect,
 }: Props) {
+  const currentYearLabel = `พ.ศ. ${Number(periods[0].slice(0, 4)) + 543}`;
+  const previousYearLabel = `พ.ศ. ${Number(prevFirst.slice(0, 4)) + 543}`;
   return (
     <section className="panel w5">
       <PanelHead
@@ -35,22 +37,41 @@ export function YoyPanel({
         right={<span className="panel-chip">{metricShort} · {unitShort}</span>}
       />
       {available ? (
-        <>
-          <DumbbellChart
-            rows={periods.map((p, i) => ({
-              id: p,
-              label: periodShort(p),
-              current: current[i],
-              previous: previous[i],
-            }))}
-            currentLabel={`พ.ศ. ${Number(periods[0].slice(0, 4)) + 543}`}
-            previousLabel={`พ.ศ. ${Number(prevFirst.slice(0, 4)) + 543}`}
-            selected={selectedPeriod}
-            onSelect={onSelect}
-            formatValue={(v) => nf(v)}
-            label={`เปรียบเทียบ ${metricName} ระหว่างปีปัจจุบันกับปีก่อน`}
-          />
-        </>
+        <ChartTableSwitch
+          label={`เปรียบเทียบ ${metricName} ระหว่างปีปัจจุบันกับปีก่อน`}
+          chart={
+            <DumbbellChart
+              rows={periods.map((p, i) => ({
+                id: p,
+                label: periodShort(p),
+                current: current[i],
+                previous: previous[i],
+              }))}
+              currentLabel={currentYearLabel}
+              previousLabel={previousYearLabel}
+              selected={selectedPeriod}
+              onSelect={onSelect}
+              formatValue={(v) => nf(v)}
+              label={`เปรียบเทียบ ${metricName} ระหว่างปีปัจจุบันกับปีก่อน`}
+            />
+          }
+          table={
+            <AltTable
+              open
+              caption={`${metricName} · ${unitShort}`}
+              columns={['เดือน', previousYearLabel, currentYearLabel]}
+              highlight={selectedPeriod ?? undefined}
+              rows={periods.map((p, i) => ({
+                key: p,
+                cells: [
+                  periodShort(p),
+                  previous[i] === null ? '—' : nf(previous[i]!),
+                  current[i] === null ? '—' : nf(current[i]!),
+                ],
+              }))}
+            />
+          }
+        />
       ) : (
         <div className="empty-panel">
           <Icon name="chart" size={24} />

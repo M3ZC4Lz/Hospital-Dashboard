@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Heatmap } from './Charts';
+import { AltTable, ChartTableSwitch, Heatmap } from './Charts';
 import { PanelHead } from './PanelHead';
 import { TH_MONTHS_SHORT, cell, nf } from '../lib/model';
 import type { RoleId } from '../lib/model';
@@ -252,13 +252,35 @@ export function SeasonalityPanel({
         th="รูปแบบตามฤดูกาลรายเดือนและรายปี"
         right={<span className="panel-chip">{metricName.length > 22 ? `${metricName.slice(0, 22)}…` : metricName}</span>}
       />
-      <Heatmap
-        rows={rows}
-        columns={columns}
-        valueFor={(yearId, monthId) => cell(unitId, metricId, `${yearId}-${monthId}`)?.[3] ?? null}
-        onSelect={(yearId, monthId) => onSelect(`${yearId}-${monthId}`)}
-        formatValue={(v) => nf(v)}
+      <ChartTableSwitch
         label={`${metricName} ของ ${unitShort} รายเดือนและรายปี`}
+        chart={
+          <Heatmap
+            rows={rows}
+            columns={columns}
+            valueFor={(yearId, monthId) => cell(unitId, metricId, `${yearId}-${monthId}`)?.[3] ?? null}
+            onSelect={(yearId, monthId) => onSelect(`${yearId}-${monthId}`)}
+            formatValue={(v) => nf(v)}
+            label={`${metricName} ของ ${unitShort} รายเดือนและรายปี`}
+          />
+        }
+        table={
+          <AltTable
+            open
+            caption={`${metricName} · ${unitShort}`}
+            columns={['ปี', ...TH_MONTHS_SHORT]}
+            rows={rows.map((r) => ({
+              key: r.id,
+              cells: [
+                r.label,
+                ...columns.map((c) => {
+                  const v = cell(unitId, metricId, `${r.id}-${c.id}`)?.[3] ?? null;
+                  return v === null ? '—' : nf(v);
+                }),
+              ],
+            }))}
+          />
+        }
       />
       <p className="caption">แถว = ปี · คอลัมน์ = เดือน · — = ไม่มีข้อมูล (ไม่ใช่ศูนย์)</p>
     </section>

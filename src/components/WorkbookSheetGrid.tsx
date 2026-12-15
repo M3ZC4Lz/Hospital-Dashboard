@@ -95,7 +95,11 @@ export function WorkbookSheetGrid({
         <thead>
           <tr>
             <th className="sheet-corner" />
-            {cols.map((c) => <th key={c} className="sheet-col">{columnName(c)}</th>)}
+            {cols.map((c) => (
+              <th key={c} className={`sheet-col${highlight?.col === c ? ' sheet-col-highlight' : ''}`}>
+                {columnName(c)}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -118,13 +122,17 @@ export function WorkbookSheetGrid({
                   const span = spans.get(key);
                   const value = values.get(key);
                   const isTarget = highlight?.row === r && highlight?.col === c;
+                  const colHit =
+                    highlight != null &&
+                    (c === highlight.col ||
+                      (span != null && highlight.col >= c && highlight.col < c + span[1]));
                   return (
                     <td
                       key={c}
                       ref={isTarget ? targetRef : undefined}
                       colSpan={span?.[1]}
                       rowSpan={span?.[0]}
-                      className={`sheet-cell${typeof value === 'number' ? ' num' : ''}${isTarget ? ' sheet-cell-target' : ''}`}
+                      className={`sheet-cell${typeof value === 'number' ? ' num' : ''}${colHit ? ' sheet-col-highlight' : ''}${isTarget ? ' sheet-cell-target' : ''}`}
                     >
                       {value ?? ''}
                     </td>

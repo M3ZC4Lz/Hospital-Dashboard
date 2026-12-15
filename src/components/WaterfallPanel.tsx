@@ -1,3 +1,4 @@
+import { AltTable, ChartTableSwitch } from './Charts';
 import { PanelHead } from './PanelHead';
 import { cell, nf, niceCeil, periodShort } from '../lib/model';
 
@@ -103,6 +104,9 @@ export function WaterfallPanel({ periods }: { periods: string[] }) {
         th={title}
         right={<span className="panel-chip">เริ่ม {nf(startValue)} → รวม {nf(endValue)} วัน</span>}
       />
+      <ChartTableSwitch
+        label={title}
+        chart={
       <div className="waterfall-wrap">
         <svg
           className="waterfall"
@@ -154,6 +158,23 @@ export function WaterfallPanel({ periods }: { periods: string[] }) {
           })}
         </svg>
       </div>
+        }
+        table={
+          <AltTable
+            open
+            caption={title}
+            columns={['รายการ', 'ค่า (วัน)', 'ยอดสะสม (วัน)']}
+            rows={steps.map((s) => ({
+              key: s.id,
+              cells: [
+                s.label,
+                s.kind === 'total' ? nf(s.value) : s.value > 0 ? `+${nf(s.value)}` : s.value < 0 ? `−${nf(Math.abs(s.value))}` : '0',
+                nf(s.to),
+              ],
+            }))}
+          />
+        }
+      />
       <p className="caption">
         แท่งเขียว = เพิ่ม · แท่งแดง = ลด · เส้นประ = ยอดสะสม{note}
       </p>

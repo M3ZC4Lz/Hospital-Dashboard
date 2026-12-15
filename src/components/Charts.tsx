@@ -1,5 +1,5 @@
 import { Fragment, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import type { Status } from '../lib/model';
 import { niceCeil, nf, periodShort } from '../lib/model';
 
@@ -815,6 +815,40 @@ export function AltTable({
         </table>
       </div>
     </details>
+  );
+}
+
+/** สลับมุมมองกราฟกับตารางข้อมูลทางเลือก ใช้ตารางเดิมของกราฟนั้น */
+export function ChartTableSwitch({
+  label,
+  chart,
+  table,
+}: {
+  label: string;
+  chart: ReactNode;
+  table: ReactNode;
+}) {
+  const [mode, setMode] = useState<'chart' | 'table'>('chart');
+  return (
+    <>
+      <div className="chart-view-switch no-print" role="group" aria-label={`มุมมองกราฟหรือตาราง: ${label}`}>
+        <button
+          type="button"
+          aria-pressed={mode === 'chart'}
+          onClick={() => setMode('chart')}
+        >
+          กราฟ
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === 'table'}
+          onClick={() => setMode('table')}
+        >
+          ตาราง
+        </button>
+      </div>
+      {mode === 'chart' ? chart : table}
+    </>
   );
 }
 

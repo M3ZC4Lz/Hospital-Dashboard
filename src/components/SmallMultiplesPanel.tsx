@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AltTable, ChartTableSwitch } from './Charts';
 import { PanelHead } from './PanelHead';
 import {
   DATA,
@@ -106,6 +107,9 @@ export function SmallMultiplesPanel({
           </div>
         }
       />
+      <ChartTableSwitch
+        label={`แนวโน้ม ${metric.name} ของทุกหน่วยงาน`}
+        chart={
       <div className="small-multiples" role="group" aria-label={`แนวโน้ม ${metric.name} ของทุกหน่วยงาน`}>
         {rows.map(({ unit, points }) => {
           const latest = points[points.length - 1];
@@ -172,6 +176,19 @@ export function SmallMultiplesPanel({
           );
         })}
       </div>
+        }
+        table={
+          <AltTable
+            open
+            caption={`${metric.name} · ${rangeLabel}`}
+            columns={['หน่วยงาน', ...periods.map(periodShort)]}
+            rows={rows.map(({ unit, points }) => ({
+              key: unit.id,
+              cells: [unit.short, ...points.map((p) => p.text)],
+            }))}
+          />
+        }
+      />
       <p className="caption">
         {rangeLabel} · เส้นขาด = ไม่มีข้อมูล (—) หรือถูกปกปิด (&lt;N) ไม่ใช่ศูนย์ · สเกลเดียวกันทุกช่อง
       </p>
