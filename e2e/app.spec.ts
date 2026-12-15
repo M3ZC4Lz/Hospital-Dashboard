@@ -122,6 +122,24 @@ test('Explorer จัดกลุ่มตามหน่วยงานแส�
   await expect(sparklines.first()).toHaveAttribute('aria-label', /แนวโน้มรายเดือน/);
 });
 
+test('แดชบอร์ดมุมมองเจาะลึกแสดง Dumbbell และ Waterfall', async ({ page }) => {
+  await login(page, 'pilot-data');
+  await page.goto('/?page=dashboard&view=deep&from=2026-01&to=2026-10');
+  await page.waitForLoadState('networkidle');
+
+  const dumbbell = page.locator('.dumbbell');
+  await expect(dumbbell).toBeVisible();
+  await expect(dumbbell.locator('[role="button"]')).toHaveCount(10);
+
+  const waterfall = page.locator('.waterfall');
+  await expect(waterfall).toBeVisible();
+  await expect(page.locator('.waterfall-wrap').locator('xpath=ancestor::section')).toContainText('การเปลี่ยนแปลงวันนอน');
+  await expect(waterfall.locator('.wf-value').last()).toHaveText('579');
+
+  await page.goto('/?page=dashboard&view=risk');
+  await expect(page.getByText('ขีดดำ = เกณฑ์เป้าหมาย').first()).toBeVisible();
+});
+
 test('หน้าหลัก หน้ากรอกข้อมูล และรายงานไม่ล้นแนวนอนบนมือถือ', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page);
@@ -147,6 +165,8 @@ test('หน้าหลักไม่มี accessibility violation ระด�
 
   for (const url of [
     '/?page=dashboard&unit=ER&metric=service_person',
+    '/?page=dashboard&view=deep&from=2026-01&to=2026-10',
+    '/?page=dashboard&view=risk',
     '/?page=report',
     '/?page=records',
     '/?page=quality',

@@ -71,7 +71,8 @@ function formatRate(row: RateRowView): string {
 /** รายการอัตราพร้อมแถบเทียบ ตัวตั้ง/ตัวหาร และเกณฑ์เป้าหมาย */
 export function RateList({ rows, compact }: { rows: RateRowView[]; compact?: boolean }) {
   const [sort, setSort] = useState<RateSort>('priority');
-  const max = Math.max(1, ...rows.map((r) => r.value ?? 0));
+  // แถวที่ไม่มีเป้าหมายใช้สเกลร่วมกัน ส่วนแถวมีเป้าหมายใช้ 2 เท่าของเป้า เพื่อให้ขีดเป้าหมายอยู่กลางแถบเสมอ
+  const fallbackMax = Math.max(1, ...rows.map((r) => (r.target === null ? r.value ?? 0 : 0)));
   if (!rows.length) {
     return (
       <div className="lock-inline">ต้องมีสิทธิ์ผู้รับผิดชอบข้อมูลเพื่อดูอัตรากลุ่มนี้</div>
@@ -101,7 +102,9 @@ export function RateList({ rows, compact }: { rows: RateRowView[]; compact?: boo
         </div>
       ) : null}
     <div className={`rate-list${compact ? ' compact' : ''}`} role="list">
-      {ordered.map((row) => (
+      {ordered.map((row) => {
+        const scaleMax = row.target !== null ? row.target * 2 : fallbackMax;
+        return (
         <button
           type="button"
           key={row.id}
@@ -121,8 +124,9 @@ export function RateList({ rows, compact }: { rows: RateRowView[]; compact?: boo
           <span className="rate-track" aria-hidden="true">
             <i
               className={row.value === null ? 'empty' : row.passes === false ? 'bad' : row.target !== null ? 'ok' : ''}
-              style={{ width: `${row.value === null ? 0 : Math.max((row.value / max) * 100, 2)}%` }}
+              style={{ width: `${row.value === null ? 0 : Math.min(Math.max((row.value / scaleMax) * 100, 2), 100)}%` }}
             />
+            {row.target !== null ? <b className="rate-target" style={{ left: '50%' }} /> : null}
           </span>
           <span className="rate-meta">
             {row.den === null ? 'ไม่มีตัวหารในช่วงนี้' : `ตัวหาร ${nf(row.den)}`}
@@ -133,7 +137,8 @@ export function RateList({ rows, compact }: { rows: RateRowView[]; compact?: boo
             {row.definitionStatus === 'pending' ? <b className="rate-flag">{DEFINITION_PENDING_LABEL}</b> : null}
           </span>
         </button>
-      ))}
+        );
+      })}
     </div>
     </>
   );
@@ -168,7 +173,7 @@ export function RateGroupPanel({
       />
       <RateList rows={rows} />
       <p className="caption">
-        อัตรา = ตัวตั้ง ÷ ตัวหาร · “—” คือคำนวณไม่ได้ ไม่ใช่ศูนย์
+        อัตรา = ตัวตั้ง ÷ ตัวหาร · “—” คือคำนวณไม่ได้ ไม่ใช่ศูนย์ · ขีดดำ = เกณฑ์เป้าหมาย
         {pending ? ` · ${pending} อัตรารอยืนยันนิยาม` : ''}
       </p>
     </section>

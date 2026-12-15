@@ -1,5 +1,5 @@
 import { Icon } from './Icons';
-import { GroupedBarChart } from './Charts';
+import { DumbbellChart } from './Charts';
 import { PanelHead } from './PanelHead';
 import { nf, periodShort } from '../lib/model';
 
@@ -36,13 +36,15 @@ export function YoyPanel({
       />
       {available ? (
         <>
-          <GroupedBarChart
-            categories={periods}
-            categoryLabel={periodShort}
-            series={[
-              { label: `พ.ศ. ${Number(periods[0].slice(0, 4)) + 543}`, color: '#0f766e', points: current },
-              { label: `พ.ศ. ${Number(prevFirst.slice(0, 4)) + 543}`, color: '#cbd5e1', points: previous },
-            ]}
+          <DumbbellChart
+            rows={periods.map((p, i) => ({
+              id: p,
+              label: periodShort(p),
+              current: current[i],
+              previous: previous[i],
+            }))}
+            currentLabel={`พ.ศ. ${Number(periods[0].slice(0, 4)) + 543}`}
+            previousLabel={`พ.ศ. ${Number(prevFirst.slice(0, 4)) + 543}`}
             selected={selectedPeriod}
             onSelect={onSelect}
             formatValue={(v) => nf(v)}

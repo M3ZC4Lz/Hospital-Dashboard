@@ -364,6 +364,119 @@ export function GroupedBarChart({
   );
 }
 
+export interface DumbbellRow {
+  id: string;
+  label: string;
+  current: number | null;
+  previous: number | null;
+}
+
+/** แถวจุดสองค่าต่อหนึ่งหมวด ใช้เทียบปีนี้กับปีก่อน (slope / dumbbell) */
+export function DumbbellChart({
+  rows,
+  currentLabel,
+  previousLabel,
+  selected,
+  onSelect,
+  formatValue,
+  label,
+}: {
+  rows: DumbbellRow[];
+  currentLabel: string;
+  previousLabel: string;
+  selected?: string | null;
+  onSelect?: (id: string) => void;
+  formatValue: (v: number) => string;
+  label: string;
+}) {
+  const W = 520;
+  const padL = 58;
+  const padR = 18;
+  const padT = 18;
+  const padB = 28;
+  const rowH = 24;
+  const plotW = W - padL - padR;
+  const plotH = Math.max(rowH, rows.length * rowH);
+  const H = padT + plotH + padB;
+  const values = rows.flatMap((r) => [r.current, r.previous]).filter((v): v is number => v !== null);
+  const max = niceCeil(values.length ? Math.max(...values) : 1);
+  const x = (v: number) => padL + (v / max) * plotW;
+  const ticks = [0, 0.5, 1].map((t) => t * max);
+  const roving = useRovingFocus(onSelect ? rows.length : 0);
+
+  return (
+    <div className="grouped-wrap" ref={roving.ref}>
+      <svg className="grouped dumbbell" viewBox={`0 0 ${W} ${H}`} role={onSelect ? 'group' : 'img'} aria-label={label} preserveAspectRatio="xMidYMid meet">
+        <title>{label}</title>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={x(t)} x2={x(t)} y1={padT} y2={padT + plotH} className="grid" />
+            <text x={x(t)} y={H - 8} className="axis-label" textAnchor="middle">{formatValue(Math.round(t))}</text>
+          </g>
+        ))}
+        {rows.map((r, i) => {
+          const cy = padT + i * rowH + rowH / 2;
+          return (
+            <g key={r.id}>
+              {selected === r.id ? <rect x={0} y={padT + i * rowH} width={W} height={rowH} fill="#f0fdfa" rx={3} /> : null}
+              <line x1={padL} x2={W - padR} y1={cy} y2={cy} className="grid" />
+              <text x={padL - 8} y={cy + 4} className="axis-label" textAnchor="end">{r.label}</text>
+              {r.current !== null && r.previous !== null ? (
+                <line x1={x(r.previous)} x2={x(r.current)} y1={cy} y2={cy} className="dumbbell-link" />
+              ) : null}
+              {r.previous !== null ? (
+                <circle cx={x(r.previous)} cy={cy} r={4.5} className="dumbbell-prev">
+                  <title>{`${r.label} · ${previousLabel}: ${formatValue(r.previous)}`}</title>
+                </circle>
+              ) : null}
+              {r.current !== null ? (
+                <circle cx={x(r.current)} cy={cy} r={4.5} className="dumbbell-cur">
+                  <title>{`${r.label} · ${currentLabel}: ${formatValue(r.current)}`}</title>
+                </circle>
+              ) : null}
+              {r.current === null && r.previous === null ? (
+                <text x={padL + 6} y={cy + 4} className="axis-label">—</text>
+              ) : null}
+              {onSelect ? (
+                <rect
+                  x={0}
+                  y={padT + i * rowH}
+                  width={W}
+                  height={rowH}
+                  fill="transparent"
+                  tabIndex={roving.active === i ? 0 : -1}
+                  data-roving
+                  role="button"
+                  aria-label={`เปิด ${r.label}`}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => {
+                    roving.setActive(i);
+                    onSelect(r.id);
+                  }}
+                  onFocus={() => roving.setActive(i)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelect(r.id);
+                      return;
+                    }
+                    roving.onKeyDown(e, i);
+                  }}
+                />
+              ) : null}
+            </g>
+          );
+        })}
+      </svg>
+      <div className="bar-legend">
+        <span><i style={{ background: '#0f766e' }} />{currentLabel}</span>
+        <span><i style={{ background: '#94a3b8' }} />{previousLabel}</span>
+        <span className="legend-note">เส้นเชื่อม = ผลต่าง · ไม่มีจุด = ไม่มีข้อมูลหรือถูกปกปิด</span>
+      </div>
+    </div>
+  );
+}
+
 export interface StackSeries {
   label: string;
   color: string;

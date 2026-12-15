@@ -48,6 +48,7 @@ import { KpiPanel } from '../components/KpiPanel';
 import { DEPT_UNITS, EVENT_DEFS, deltaFor, readDashboardView } from '../lib/dashboardView';
 import { BedOccupancyPanel, RateGroupPanel, SeasonalityPanel } from '../components/AnalysisPanels';
 import { SmallMultiplesPanel } from '../components/SmallMultiplesPanel';
+import { WaterfallPanel } from '../components/WaterfallPanel';
 import { everyRateComputable } from '../lib/rates';
 
 interface Props {
@@ -651,11 +652,18 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
 
   const yoy = useMemo(() => {
     const prev = periods.map((p) => shiftPeriod(p, -12));
-    const current = periods.map((p) => cell(unitId, metric.id, p)?.[3] ?? null);
-    const previous = prev.map((p) => cell(unitId, metric.id, p)?.[3] ?? null);
+    const valueFor = (period: string) => {
+      const row = cell(unitId, metric.id, period);
+      const v = row ? row[3] : null;
+      if (v !== null && metric.category === 'quality' && v > 0 && v < threshold) return null;
+      return v;
+    };
+    const current = periods.map(valueFor);
+    const previous = prev.map(valueFor);
     return { prev, current, previous, available: previous.some((v) => v !== null) };
+    // registry: ค่าปกปิดของข้อมูลกลางเปลี่ยนตามการยืนยัน ต้องคำนวณใหม่
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unitId, metric.id, periods, registry]);
+  }, [unitId, metric.id, metric.category, periods, threshold, registry]);
 
   const selectedRow = selectedPeriod
     ? rows.find((r) => r.period === selectedPeriod && r.unitId === unitId) ?? rows.find((r) => r.period === selectedPeriod)
@@ -961,6 +969,10 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
             setDataQuery({ unitId: 'W5', metricId: 'ward_bed_days', period: p });
           }}
         />
+        </Part>
+
+        <Part views={['deep']} view={view}>
+        <WaterfallPanel periods={periods} />
         </Part>
 
         <Part views={['deep']} view={view}>
