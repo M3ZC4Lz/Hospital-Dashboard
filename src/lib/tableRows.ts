@@ -26,7 +26,9 @@ function sortRows(a: Row, b: Row) {
 export function tableSheetName(query: DataQuery): string {
   const clicked = query.unitId === 'ALL' ? undefined : cell(query.unitId, query.metricId, query.period);
   const sourceRow =
-    clicked ?? DATA.rows.find((r) => r[2] === query.metricId && r[0] === query.period);
+    clicked ??
+    DATA.rows.find((r) => r[2] === query.metricId && r[0] === query.period) ??
+    DATA.rows.find((r) => r[2] === query.metricId);
   return sourceRow ? DATA.sources[sourceRow[5]]?.sheet ?? '' : '';
 }
 

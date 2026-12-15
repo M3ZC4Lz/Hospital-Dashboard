@@ -72,7 +72,8 @@ export function DataTableModal({
     () => (rawSheet ? findPeriodColumn(rawSheet, query.period) : null),
     [rawSheet, query.period],
   );
-  const expectedValue = clicked?.[3] ?? sourceRow?.[3] ?? null;
+  const samePeriodRow = DATA.rows.find((r) => r[2] === query.metricId && r[0] === query.period && (query.unitId === 'ALL' || r[1] === query.unitId));
+  const expectedValue = clicked?.[3] ?? samePeriodRow?.[3] ?? sourceRow?.[3] ?? null;
   const highlightRow = useMemo(
     () => (rawSheet && periodCol ? findValueRow(rawSheet, periodCol, expectedValue) : null),
     [rawSheet, periodCol, expectedValue],
