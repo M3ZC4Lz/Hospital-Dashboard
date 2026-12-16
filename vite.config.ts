@@ -1,8 +1,56 @@
+import { cpSync, existsSync, readFileSync } from 'node:fs';
+import { extname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const userGuideDir = fileURLToPath(new URL('./docs/user-guide', import.meta.url));
+
+const GUIDE_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.css': 'text/css; charset=utf-8',
+  '.pdf': 'application/pdf',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+};
+
+// เสิร์ฟคู่มือจาก docs/user-guide ที่ /user-guide/ ทั้งในโหมด dev และ build
+function userGuidePlugin() {
+  return {
+    name: 'serve-user-guide',
+    configureServer(server: { middlewares: { use: (path: string, fn: (req: { url?: string }, res: { setHeader: (k: string, v: string) => void; end: (b: Buffer) => void }, next: () => void) => void) => void } }) {
+      server.middlewares.use('/user-guide', (req, res, next) => {
+        const raw = (req.url ?? '/').split('?')[0];
+        let rel: string;
+        try {
+          rel = decodeURIComponent(raw).replace(/^\/+/, '');
+        } catch {
+          next();
+          return;
+        }
+        const file = resolve(join(userGuideDir, rel || 'index.html'));
+        if ((file !== userGuideDir && !file.startsWith(userGuideDir + sep)) || !existsSync(file)) {
+          next();
+          return;
+        }
+        res.setHeader('Content-Type', GUIDE_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream');
+        res.end(readFileSync(file));
+      });
+    },
+    closeBundle() {
+      cpSync(userGuideDir, resolve(fileURLToPath(new URL('./dist', import.meta.url)), 'user-guide'), {
+        recursive: true,
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), userGuidePlugin()],
   server: {
     port: 5173,
     // ปลายทาง API เปลี่ยนได้ด้วย env เพื่อให้ E2E ชี้ไปเซิร์ฟเวอร์ทดสอบแยกพอร์ต

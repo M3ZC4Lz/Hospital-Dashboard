@@ -265,6 +265,24 @@ export default function App() {
             </button>
           ))}
         </nav>
+
+        <div className="sidebar-guide">
+          <a
+            className="nav-item"
+            href="/user-guide/index.html"
+            target="_blank"
+            rel="noopener"
+            title="เปิดคู่มือการใช้งานในแท็บใหม่"
+          >
+            <span className="nav-icon">
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M3 4.5c2.3-.8 4.7-.6 7 .7 2.3-1.3 4.7-1.5 7-.7v10.5c-2.3-.8-4.7-.6-7 .7-2.3-1.3-4.7-1.5-7-.7Z" />
+                <path d="M10 5.2v11" />
+              </svg>
+            </span>
+            <span className="nav-label">คู่มือการใช้งาน</span>
+          </a>
+        </div>
       </aside>
 
       <div className="main-wrap">
