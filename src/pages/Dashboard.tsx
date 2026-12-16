@@ -421,6 +421,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
     color: s.color,
     points: periods.map((p) => cell(s.unit, s.metric, p)?.[3] ?? null),
   }));
+  const allBedItems = bedStackDefs.map((d) => ({ unitId: d.unit, metricId: d.metric }));
 
   const heatRows = [
     { id: 'W5', label: 'W.5', metric: 'ward_bed_days' },
@@ -972,13 +973,6 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           periodCount={periods.length}
           selectedId={dashHighlight?.panel === 'kpi' ? dashHighlight.key : null}
           onOpen={(t) => {
-            const allBedItems = [
-              { unitId: 'W5', metricId: 'ward_bed_days' },
-              { unitId: 'W6', metricId: 'ward_bed_days' },
-              { unitId: 'NS', metricId: 'ward_bed_days' },
-              { unitId: 'W4', metricId: 'ward_bed_days' },
-              { unitId: 'ICU', metricId: 'icu_bed_days' },
-            ];
             const query: DataQuery =
               t.id === 'visits'
                 ? { unitId: 'HOSP', metricId: 'hosp_visitors_visit', period: last, periods }
@@ -1087,9 +1081,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           selectedUnitId={
             dashHighlight?.panel === 'ipd' && dashHighlight.key.startsWith('unit:')
               ? dashHighlight.key.slice(5)
-              : dashHighlight?.panel === 'ipd' && dashHighlight.key.startsWith('bed:')
-                ? dashHighlight.key.slice(4)
-                : null
+              : null
           }
           selectedAlos={dashHighlight?.panel === 'ipd' && dashHighlight.key === 'alos'}
           onSelectUnit={(unit) =>
@@ -1137,19 +1129,19 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
               : null
           }
           onOpenCell={(r, cellKind) => {
-            let metricId = r.metric;
+            let metricId: string;
             let colKey = cellKind;
-            if (cellKind === 'admit') {
-              metricId = r.unitId === 'LR' ? r.metric : r.metric;
-            } else if (cellKind === 'discharge') {
+            const hasUnitMetric = (id: string) =>
+              METRIC_MAP.has(id) && DATA.rows.some((row) => row[1] === r.unitId && row[2] === id);
+            if (cellKind === 'discharge') {
               const candidate = r.unitId === 'ICU' ? 'icu_discharge' : 'discharge';
-              metricId = METRIC_MAP.has(candidate) && r.unitId !== 'W4' && r.unitId !== 'LR' ? candidate : r.metric;
+              metricId = hasUnitMetric(candidate) ? candidate : r.metric;
             } else if (cellKind === 'beddays') {
               const candidate = r.unitId === 'ICU' ? 'icu_bed_days' : 'ward_bed_days';
-              metricId = r.unitId === 'LR' ? r.metric : candidate;
-            } else if (cellKind === 'alos' || cellKind === 'row') {
+              metricId = hasUnitMetric(candidate) ? candidate : r.metric;
+            } else {
               metricId = r.metric;
-              colKey = 'row';
+              if (cellKind === 'row') colKey = 'row';
             }
             openRef('ward', `${r.unitId}|${colKey}`, {
               unitId: r.unitId,
@@ -1250,13 +1242,6 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           onSelect={(id) => {
             const single = periods[0] === periods[periods.length - 1];
             const focusPeriods = single ? [periods[0]] : [periods[0], periods[periods.length - 1]];
-            const allBedItems = [
-              { unitId: 'W5', metricId: 'ward_bed_days' },
-              { unitId: 'W6', metricId: 'ward_bed_days' },
-              { unitId: 'NS', metricId: 'ward_bed_days' },
-              { unitId: 'W4', metricId: 'ward_bed_days' },
-              { unitId: 'ICU', metricId: 'icu_bed_days' },
-            ];
             if (id === 'total' || id === 'start' || id === 'end') {
               openRef('wf', id, {
                 unitId: 'ALL',

@@ -1,6 +1,6 @@
 import { DATA, METRIC_MAP, cell, display, isPending, periodLabel, statusLabel } from './model';
 import type { Row, Status } from './model';
-import type { DataQuery, DataTargetItem } from './tableQuery';
+import type { DataQuery } from './tableQuery';
 
 export type TableTab = 'metric' | 'sheet';
 
@@ -21,12 +21,6 @@ const UNIT_SHORT = new Map(DATA.units.map((u) => [u.id, u.short]));
 
 function sortRows(a: Row, b: Row) {
   return a[0] === b[0] ? a[1].localeCompare(b[1]) : b[0].localeCompare(a[0]);
-}
-
-function queryItems(query: DataQuery): DataTargetItem[] {
-  if (query.items?.length) return query.items;
-  if (query.unitIds?.length) return query.unitIds.map((unitId) => ({ unitId, metricId: query.metricId }));
-  return [{ unitId: query.unitId, metricId: query.metricId }];
 }
 
 function matchesScope(row: Row, query: DataQuery): boolean {
@@ -119,5 +113,3 @@ export function rowsToCsv(rows: TableDisplayRow[]): string {
     .map((line) => line.map((value) => csvField(String(value))).join(','))
     .join('\r\n');
 }
-
-export { queryItems };

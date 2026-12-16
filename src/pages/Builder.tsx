@@ -343,6 +343,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
   const startEdit = (w: Widget) => {
     setEditingId(w.id);
     setSelectedId(w.id);
+    setActiveFocus(null);
     setKind(w.kind);
     setUnitId(w.unitId);
     setMetricId(w.metricId);

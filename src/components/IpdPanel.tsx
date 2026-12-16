@@ -49,7 +49,7 @@ export function IpdPanel({
         >
           <span>ALOS (W.5/W.6/NS)</span><b>{ipdAlos === null ? '—' : nf(ipdAlos, 1)}</b><em>วัน/ราย</em>
         </div>
-        <div title="ต้องมีจำนวนเตียงที่เปิดใช้ต่อหอ (src/data/benchmarks.json → beds)"><span>อัตราครองเตียง</span><b>—</b><em>คำนวณจากจำนวนเตียง</em></div>
+        <div title="ต้องมีจำนวนเตียงที่เปิดใช้ต่อหอ (src/data/benchmarks.json → beds)"><span>อัตราครองเตียง</span><b>—</b><em>ดูรายหอในหัวข้ออัตราครองเตียง</em></div>
       </div>
       <p className="caption">ALOS = วันนอน ÷ จำหน่าย · รอยืนยันนิยาม</p>
     </section>

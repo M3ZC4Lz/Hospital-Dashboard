@@ -101,7 +101,9 @@ function yearMaps(sheet: WorkbookSheet): YearMaps {
   }
   let widest: { row: number; cols: { col: number; year: number }[] } | null = null;
   for (const [row, cols] of byRow) {
-    if (!widest || cols.length > widest.cols.length) widest = { row, cols };
+    if (!widest || cols.length > widest.cols.length || (cols.length === widest.cols.length && row < widest.row)) {
+      widest = { row, cols };
+    }
   }
   // หลายปีในแนวนอน (เช่น ไตเทียม) มี marker หลายคอลัมน์ในแถวเดียวกัน
   if (widest && widest.cols.length >= 2) {

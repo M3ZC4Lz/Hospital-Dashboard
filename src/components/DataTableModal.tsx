@@ -65,25 +65,26 @@ export function DataTableModal({
   );
 
   useEffect(() => {
-    const items = initialItems(query).filter((it) => {
-      const m = METRIC_MAP.get(it.metricId);
-      return m != null && canViewMetric(role, m);
-    });
-    const preferred = items.findIndex(
+    const preferred = targetItems.findIndex(
       (it) =>
         it.metricId === query.metricId &&
         (query.unitId === 'ALL' || it.unitId === query.unitId) &&
         cell(it.unitId, it.metricId, query.period) != null,
     );
     setActiveIndex(preferred >= 0 ? preferred : 0);
-  }, [query, role]);
+  }, [query, targetItems]);
 
   const safeIndex = targetItems.length ? Math.min(activeIndex, targetItems.length - 1) : 0;
   const activeItem = targetItems[safeIndex] ?? { unitId: query.unitId, metricId: query.metricId };
   const activeMetric = METRIC_MAP.get(activeItem.metricId) ?? metric;
   const activeQuery: DataQuery = useMemo(
-    () => ({ ...query, unitId: activeItem.unitId, metricId: activeItem.metricId }),
-    [query, activeItem.unitId, activeItem.metricId],
+    () => ({
+      unitId: activeItem.unitId,
+      metricId: activeItem.metricId,
+      period: query.period,
+      periods: query.periods,
+    }),
+    [query.period, query.periods, activeItem.unitId, activeItem.metricId],
   );
   const activeUnit = DATA.units.find((u) => u.id === activeItem.unitId);
   const activeUnitId = activeItem.unitId;
