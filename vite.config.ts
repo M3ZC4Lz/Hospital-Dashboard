@@ -1,4 +1,4 @@
-import { cpSync, existsSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
@@ -42,9 +42,11 @@ function userGuidePlugin() {
       });
     },
     closeBundle() {
-      cpSync(userGuideDir, resolve(fileURLToPath(new URL('./dist', import.meta.url)), 'user-guide'), {
-        recursive: true,
-      });
+      // คัดลอกเฉพาะไฟล์ที่คู่มือ HTML ใช้: index.html และ images/
+      const out = resolve(fileURLToPath(new URL('./dist', import.meta.url)), 'user-guide');
+      mkdirSync(out, { recursive: true });
+      cpSync(join(userGuideDir, 'index.html'), join(out, 'index.html'));
+      cpSync(join(userGuideDir, 'images'), join(out, 'images'), { recursive: true });
     },
   };
 }
