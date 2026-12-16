@@ -1,8 +1,9 @@
-import type { BuilderPage } from '../pages/builder/presets';
+import type { BuilderPage, PageSettings } from '../pages/builder/presets';
 
 export interface BuilderSnapshot {
   pages: BuilderPage[];
   activePageId: string;
+  page?: PageSettings;
 }
 
 export function pushSnapshot(

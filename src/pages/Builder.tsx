@@ -127,6 +127,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
   const widgetsRef = useRef<Widget[]>(widgets);
   const pagesRef = useRef<BuilderPage[]>(pages);
   const activePageIdRef = useRef(activePageId);
+  const pageRef = useRef<PageSettings>(page);
   const clipboardRef = useRef<Widget | null>(null);
   const pendingHistoryRef = useRef<BuilderSnapshot | null>(null);
   const [past, setPast] = useState<BuilderSnapshot[]>([]);
@@ -141,6 +142,9 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
   useEffect(() => {
     activePageIdRef.current = activePageId;
   }, [activePageId]);
+  useEffect(() => {
+    pageRef.current = page;
+  }, [page]);
   const [source, setSource] = useState<SourceTarget | null>(readTableQuery);
   const [activeFocus, setActiveFocus] = useState<{ widgetId: string; key: string } | null>(null);
 
@@ -308,7 +312,14 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
     window.setTimeout(() => setToast(''), 3200);
   };
 
+  const currentSnapshot = (): BuilderSnapshot => ({
+    pages: pagesRef.current,
+    activePageId: activePageIdRef.current,
+    page: pageRef.current,
+  });
+
   const clearPageSelection = () => {
+    pendingHistoryRef.current = null;
     setSelectedId(null);
     setEditingId(null);
     setInteraction(null);
@@ -316,35 +327,33 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
   };
 
   const recordHistory = () => {
-    setPast((p) =>
-      pushSnapshot(p, { pages: pagesRef.current, activePageId: activePageIdRef.current }),
-    );
+    const snapshot = currentSnapshot();
+    setPast((p) => pushSnapshot(p, snapshot));
     setFuture([]);
+  };
+
+  const restoreSnapshot = (snapshot: BuilderSnapshot) => {
+    setPages(snapshot.pages);
+    setActivePageId(snapshot.activePageId);
+    if (snapshot.page) setPage(snapshot.page);
+    clearPageSelection();
   };
 
   const undo = () => {
     const { snapshot, rest } = popSnapshot(past);
     if (!snapshot) return;
-    setFuture((f) =>
-      pushSnapshot(f, { pages: pagesRef.current, activePageId: activePageIdRef.current }),
-    );
+    setFuture((f) => pushSnapshot(f, currentSnapshot()));
     setPast(rest);
-    setPages(snapshot.pages);
-    setActivePageId(snapshot.activePageId);
-    clearPageSelection();
+    restoreSnapshot(snapshot);
     showToast('ย้อนกลับแล้ว');
   };
 
   const redo = () => {
     const { snapshot, rest } = popSnapshot(future);
     if (!snapshot) return;
-    setPast((p) =>
-      pushSnapshot(p, { pages: pagesRef.current, activePageId: activePageIdRef.current }),
-    );
+    setPast((p) => pushSnapshot(p, currentSnapshot()));
     setFuture(rest);
-    setPages(snapshot.pages);
-    setActivePageId(snapshot.activePageId);
-    clearPageSelection();
+    restoreSnapshot(snapshot);
     showToast('ทำซ้ำแล้ว');
   };
 
@@ -357,9 +366,9 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
   const changeOrientation = (next: PageSettings['orientation']) => {
     const compact = page.paper === 'A5';
     const wasPreset = sameLayout(widgets, presetLayout(widgets, page.orientation, compact));
+    if (wasPreset) recordHistory();
     setPage((p) => ({ ...p, orientation: next }));
     if (wasPreset) {
-      recordHistory();
       setWidgets((prev) => presetLayout(prev, next, compact));
       showToast(`สลับเป็นแนว${next === 'portrait' ? 'ตั้ง' : 'นอน'} และจัดหน้ากระดาษให้แล้ว`);
     } else {
@@ -372,9 +381,9 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
       widgets,
       presetLayout(widgets, page.orientation, page.paper === 'A5'),
     );
+    if (wasPreset) recordHistory();
     setPage((p) => ({ ...p, paper: next }));
     if (wasPreset) {
-      recordHistory();
       setWidgets((prev) => presetLayout(prev, page.orientation, next === 'A5'));
       showToast(`เปลี่ยนเป็นกระดาษ ${next} และจัดหน้ากระดาษให้แล้ว`);
     } else {
@@ -497,7 +506,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
     e.preventDefault();
     e.stopPropagation();
     const r = canvas.getBoundingClientRect();
-    pendingHistoryRef.current = { pages: pagesRef.current, activePageId: activePageIdRef.current };
+    pendingHistoryRef.current = currentSnapshot();
     setSelectedId(w.id);
     setInteraction({
       id: w.id,
@@ -571,9 +580,9 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
   };
 
   const pasteClipboard = () => {
-    const source = clipboardRef.current;
-    if (!source) return;
-    const clone = cloneWidget(source, widgetsRef.current);
+    const clip = clipboardRef.current;
+    if (!clip) return;
+    const clone = cloneWidget(clip, widgetsRef.current);
     recordHistory();
     setWidgets((prev) => insertAfterWidget(prev, selectedId, clone));
     setSelectedId(clone.id);
@@ -594,6 +603,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (interaction) return;
       if (source) {
         if (e.key === 'Escape') setSource(null);
         return;
@@ -679,7 +689,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, selectedWidget, editingId, source, past, future, activePageId]);
+  }, [selectedId, selectedWidget, editingId, source, past, future, activePageId, interaction]);
 
   useEffect(() => {
     if (!selectedId || source) return;
@@ -689,7 +699,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
       if (target.closest('.builder-widget')) return;
       if (
         target.closest(
-          'button, a, input, textarea, select, label, [role="toolbar"], [role="button"], .modal, .modal-backdrop, .toast',
+          'button, a, input, textarea, select, label, [role="toolbar"], [role="button"], .modal, .modal-backdrop, .toast, .quick-color',
         )
       ) {
         return;
