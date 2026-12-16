@@ -2360,6 +2360,25 @@ table.data tbody tr.row-click:focus-visible { outline: 2px solid #0f766e; outlin
 .mini-list > button.mini-row:focus-visible { outline: 2px solid #0f766e; outline-offset: 1px; }
 
 .donut-wrap { display: flex; gap: 12px; align-items: center; }
+.donut.donut-svg { background: transparent; width: 112px; height: 112px; }
+.donut.donut-svg::after { display: none; }
+.donut-svg svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.donut-slice { stroke: #fff; stroke-width: 1.5; cursor: pointer; transition: opacity 0.12s ease; }
+.donut-slice:hover { opacity: 0.85; }
+.donut-slice.selected { stroke: #0f172a; stroke-width: 2.5; }
+.donut-slice:focus-visible { outline: none; stroke: #0f172a; stroke-width: 3; }
+.donut-center { pointer-events: none; }
+.donut-legend button.donut-row { display: grid; grid-template-columns: 8px 1fr auto auto; gap: 5px; align-items: center; border: 0; border-radius: 5px; background: transparent; color: inherit; font: inherit; text-align: left; padding: 2px 4px; cursor: pointer; }
+.donut-legend button.donut-row:hover { background: #f0fdfa; }
+.donut-legend button.donut-row.selected { background: #ccfbf1; box-shadow: inset 0 0 0 1px #0f766e; font-weight: 600; }
+.donut-legend button.donut-row:focus-visible { outline: 2px solid #0f766e; outline-offset: 1px; }
+.tile.selected { border-color: #0f766e; background: #f0fdfa; box-shadow: inset 0 0 0 1px #0f766e; }
+.chart-bar.selected { stroke: #0f172a; stroke-width: 2.5; }
+.gauge.selected { border-color: #0f766e; background: #f0fdfa; box-shadow: inset 0 0 0 1px #0f766e; }
+.heat-cell.selected { outline: 3px solid #0f172a; outline-offset: -2px; }
+.chart-selected-ring { pointer-events: none; }
+.legend-selected { color: #0f766e; }
+.alt-table tr.selected { background: #f0fdfa; box-shadow: inset 3px 0 0 #0f766e; }
 .donut { width: 102px; height: 102px; border-radius: 50%; position: relative; flex-shrink: 0; }
 .donut::after { content: ''; position: absolute; inset: 17px; background: #fff; border-radius: 50%; }
 .donut span {

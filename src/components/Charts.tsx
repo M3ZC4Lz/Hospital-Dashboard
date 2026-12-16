@@ -50,17 +50,36 @@ export interface TrendSeries {
   color?: string;
 }
 
+export type TrendSelection = { period: string; seriesIndex?: number } | string | null;
+
 interface TrendChartProps {
   series: TrendSeries[];
   periods: string[];
-  selected?: string | null;
+  selected?: TrendSelection;
   onSelect?: (period: string) => void;
+  onSelectPoint?: (period: string, seriesIndex: number) => void;
   formatValue?: (v: number) => string;
   label: string;
   area?: boolean;
 }
 
-export function TrendChart({ series, periods, selected, onSelect, formatValue, label, area }: TrendChartProps) {
+function trendSelected(selected: TrendSelection | undefined, period: string, si: number): boolean {
+  if (!selected) return false;
+  if (typeof selected === 'string') return selected === period && si === 0;
+  if (selected.period !== period) return false;
+  return selected.seriesIndex === undefined ? si === 0 : selected.seriesIndex === si;
+}
+
+export function TrendChart({
+  series,
+  periods,
+  selected,
+  onSelect,
+  onSelectPoint,
+  formatValue,
+  label,
+  area,
+}: TrendChartProps) {
   const W = 880;
   const H = 330;
   const padL = 74;
@@ -81,14 +100,27 @@ export function TrendChart({ series, periods, selected, onSelect, formatValue, l
   const gaps = periods
     .map((_, i) => (primary && primary.points[i] && primary.points[i].value === null ? i : -1))
     .filter((i) => i >= 0);
-  const selectableIndices = primary
-    ? primary.points.map((p, i) => (p.value !== null ? i : -1)).filter((i) => i >= 0)
-    : [];
-  const roving = useRovingFocus(onSelect ? selectableIndices.length : 0);
+
+  const clickPos = new Map<string, number>();
+  series.forEach((s, si) => {
+    s.points.forEach((pt, i) => {
+      if (pt.value === null) return;
+      if (onSelectPoint || (onSelect && si === 0)) {
+        clickPos.set(`${si}:${i}`, clickPos.size);
+      }
+    });
+  });
+  const roving = useRovingFocus(clickPos.size);
+  const selectedPeriod =
+    selected && typeof selected === 'object'
+      ? selected.period
+      : typeof selected === 'string'
+        ? selected
+        : null;
 
   return (
     <div className="trend-wrap" ref={roving.ref}>
-      <svg className="trend" viewBox={`0 0 ${W} ${H}`} role={onSelect ? 'group' : 'img'} aria-label={label} preserveAspectRatio="xMidYMid meet">
+      <svg className="trend" viewBox={`0 0 ${W} ${H}`} role={clickPos.size ? 'group' : 'img'} aria-label={label} preserveAspectRatio="xMidYMid meet">
         <title>{label}</title>
         {ticks.map((t) => (
           <g key={t}>
@@ -100,7 +132,7 @@ export function TrendChart({ series, periods, selected, onSelect, formatValue, l
         ))}
         {periods.map((p, i) => {
           const labelEvery = Math.max(1, Math.ceil(periods.length / 12));
-          if (i % labelEvery !== 0 && i !== periods.length - 1 && selected !== p) return null;
+          if (i % labelEvery !== 0 && i !== periods.length - 1 && selectedPeriod !== p) return null;
           return (
             <text
               key={p}
@@ -108,7 +140,7 @@ export function TrendChart({ series, periods, selected, onSelect, formatValue, l
               y={H - 16}
               className="axis-label"
               textAnchor="middle"
-              style={{ fontWeight: selected === p ? 700 : 400 }}
+              style={{ fontWeight: selectedPeriod === p ? 700 : 400 }}
             >
               {periodShort(p)}
             </text>
@@ -154,38 +186,42 @@ export function TrendChart({ series, periods, selected, onSelect, formatValue, l
               />
               {s.points.map((pt, i) => {
                 if (pt.value === null) return null;
-                const rovingPos = selectableIndices.indexOf(i);
+                const pos = clickPos.get(`${si}:${i}`);
+                const isSelected = trendSelected(selected, pt.period, si);
                 return (
                   <g key={pt.period}>
                     <circle cx={x(i)} cy={y(pt.value)} r={si === 0 ? 4 : 3} fill="#fff" stroke={color} strokeWidth={2} />
-                    {onSelect && si === 0 ? (
+                    {pos !== undefined ? (
                       <circle
                         cx={x(i)}
                         cy={y(pt.value)}
                         r={12}
                         fill="transparent"
-                        tabIndex={roving.active === rovingPos ? 0 : -1}
+                        tabIndex={roving.active === pos ? 0 : -1}
                         data-roving
                         role="button"
-                        aria-label={`${periodShort(pt.period)} ${fmt(pt.value)}`}
+                        aria-label={`${s.label} ${periodShort(pt.period)} ${fmt(pt.value)}`}
+                        aria-pressed={isSelected}
                         style={{ cursor: 'pointer' }}
                         onClick={() => {
-                          roving.setActive(rovingPos);
-                          onSelect(pt.period);
+                          roving.setActive(pos);
+                          if (onSelectPoint) onSelectPoint(pt.period, si);
+                          else if (onSelect) onSelect(pt.period);
                         }}
-                        onFocus={() => roving.setActive(rovingPos)}
+                        onFocus={() => roving.setActive(pos)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
-                            onSelect(pt.period);
+                            if (onSelectPoint) onSelectPoint(pt.period, si);
+                            else if (onSelect) onSelect(pt.period);
                             return;
                           }
-                          roving.onKeyDown(e, rovingPos);
+                          roving.onKeyDown(e, pos);
                         }}
                       />
                     ) : null}
-                    {selected === pt.period && si === 0 ? (
-                      <circle cx={x(i)} cy={y(pt.value)} r={9} fill="none" stroke={color} strokeWidth={1.5} opacity={0.55} />
+                    {isSelected ? (
+                      <circle cx={x(i)} cy={y(pt.value)} r={9} fill="none" stroke={color} strokeWidth={2.5} className="chart-selected-ring" />
                     ) : null}
                   </g>
                 );
@@ -251,6 +287,22 @@ export interface GroupedSeries {
   points: (number | null)[];
 }
 
+export type GroupedSelection =
+  | { category: string; seriesIndex?: number }
+  | string
+  | null;
+
+function categorySelected(selected: GroupedSelection | undefined, category: string): boolean {
+  if (!selected) return false;
+  return typeof selected === 'string' ? selected === category : selected.category === category;
+}
+
+function segmentSelected(selected: GroupedSelection | StackSelection | undefined, category: string, si: number): boolean {
+  if (!selected || typeof selected === 'string') return false;
+  if (selected.category !== category) return false;
+  return selected.seriesIndex === undefined || selected.seriesIndex === si;
+}
+
 /** กราฟแท่งแนวตั้งแบบกลุ่ม ใช้เปรียบเทียบหลายชุดข้อมูลในแต่ละหมวด */
 export function GroupedBarChart({
   categories,
@@ -258,14 +310,16 @@ export function GroupedBarChart({
   series,
   selected,
   onSelect,
+  onSelectBar,
   formatValue,
   label,
 }: {
   categories: string[];
   categoryLabel: (id: string) => string;
   series: GroupedSeries[];
-  selected?: string | null;
+  selected?: GroupedSelection;
   onSelect?: (id: string) => void;
+  onSelectBar?: (categoryId: string, seriesIndex: number) => void;
   formatValue: (v: number) => string;
   label: string;
 }) {
@@ -286,11 +340,21 @@ export function GroupedBarChart({
   const barW = Math.max(3, Math.min(24, (groupW * 0.68 - gap * (series.length - 1)) / series.length));
   const clusterW = series.length * barW + gap * (series.length - 1);
   const fmt = formatValue;
-  const roving = useRovingFocus(onSelect ? categories.length : 0);
+
+  const clickPos = new Map<string, number>();
+  if (onSelectBar) {
+    categories.forEach((_, i) => {
+      series.forEach((s, si) => {
+        if (s.points[i] !== null) clickPos.set(`${i}:${si}`, clickPos.size);
+      });
+    });
+  }
+  const groupClickable = !onSelectBar && Boolean(onSelect);
+  const roving = useRovingFocus(groupClickable ? categories.length : clickPos.size);
 
   return (
     <div className="grouped-wrap" ref={roving.ref}>
-      <svg className="grouped" viewBox={`0 0 ${W} ${H}`} role={onSelect ? 'group' : 'img'} aria-label={label} preserveAspectRatio="xMidYMid meet">
+      <svg className="grouped" viewBox={`0 0 ${W} ${H}`} role={onSelectBar || onSelect ? 'group' : 'img'} aria-label={label} preserveAspectRatio="xMidYMid meet">
         <title>{label}</title>
         {ticks.map((t) => (
           <g key={t}>
@@ -302,28 +366,61 @@ export function GroupedBarChart({
           const gx = padL + i * groupW;
           return (
             <g key={c}>
-              {selected === c ? <rect x={gx + 1} y={padT} width={groupW - 2} height={plotH} fill="#eef5fd" rx={4} /> : null}
+              {categorySelected(selected, c) ? <rect x={gx + 1} y={padT} width={groupW - 2} height={plotH} fill="#eef5fd" rx={4} /> : null}
               {series.map((s, si) => {
                 const v = s.points[i];
                 if (v === null) return null;
                 const bx = gx + (groupW - clusterW) / 2 + si * (barW + gap);
                 const by = y(v);
+                const height = Math.max(padT + plotH - by, 0);
+                const pos = clickPos.get(`${i}:${si}`);
+                const isSel = segmentSelected(selected, c, si);
                 return (
-                  <rect
-                    key={s.label}
-                    x={bx}
-                    y={by}
-                    width={barW}
-                    height={Math.max(padT + plotH - by, 0)}
-                    fill={s.color}
-                    rx={2}
-                  >
-                    <title>{`${categoryLabel(c)} · ${s.label}: ${fmt(v)}`}</title>
-                  </rect>
+                  <Fragment key={s.label}>
+                    <rect
+                      x={bx}
+                      y={by}
+                      width={barW}
+                      height={height}
+                      fill={s.color}
+                      rx={2}
+                      className={`chart-bar${isSel ? ' selected' : ''}`}
+                    >
+                      <title>{`${categoryLabel(c)} · ${s.label}: ${fmt(v)}`}</title>
+                    </rect>
+                    {pos !== undefined && onSelectBar ? (
+                      <rect
+                        x={bx + barW / 2 - Math.max(barW, 18) / 2}
+                        y={by}
+                        width={Math.max(barW, 18)}
+                        height={Math.max(height, 4)}
+                        fill="transparent"
+                        tabIndex={roving.active === pos ? 0 : -1}
+                        data-roving
+                        role="button"
+                        aria-label={`${categoryLabel(c)} · ${s.label}: ${fmt(v)}`}
+                        aria-pressed={isSel}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => {
+                          roving.setActive(pos);
+                          onSelectBar(c, si);
+                        }}
+                        onFocus={() => roving.setActive(pos)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onSelectBar(c, si);
+                            return;
+                          }
+                          roving.onKeyDown(e, pos);
+                        }}
+                      />
+                    ) : null}
+                  </Fragment>
                 );
               })}
               <text x={gx + groupW / 2} y={H - 16} className="axis-label" textAnchor="middle">{categoryLabel(c)}</text>
-              {onSelect ? (
+              {groupClickable && onSelect ? (
                 <rect
                   x={gx}
                   y={padT}
@@ -356,8 +453,12 @@ export function GroupedBarChart({
         <line x1={padL} x2={W - padR} y1={y(0)} y2={y(0)} className="axis" />
       </svg>
       <div className="bar-legend">
-        {series.map((s) => (
-          <span key={s.label}><i style={{ background: s.color }} />{s.label}</span>
+        {series.map((s, si) => (
+          <span key={s.label}>
+            <i style={{ background: s.color }} />
+            {s.label}
+            {typeof selected === 'object' && selected?.seriesIndex === si ? <b className="legend-selected"> ●</b> : null}
+          </span>
         ))}
       </div>
     </div>
@@ -371,6 +472,13 @@ export interface DumbbellRow {
   previous: number | null;
 }
 
+export type DumbbellSelection = { id: string; kind?: 'current' | 'previous' } | string | null;
+
+function dumbbellRowSelected(selected: DumbbellSelection | undefined, id: string): boolean {
+  if (!selected) return false;
+  return typeof selected === 'string' ? selected === id : selected.id === id;
+}
+
 /** แถวจุดสองค่าต่อหนึ่งหมวด ใช้เทียบปีนี้กับปีก่อน (slope / dumbbell) */
 export function DumbbellChart({
   rows,
@@ -378,14 +486,16 @@ export function DumbbellChart({
   previousLabel,
   selected,
   onSelect,
+  onSelectPoint,
   formatValue,
   label,
 }: {
   rows: DumbbellRow[];
   currentLabel: string;
   previousLabel: string;
-  selected?: string | null;
+  selected?: DumbbellSelection;
   onSelect?: (id: string) => void;
+  onSelectPoint?: (id: string, kind: 'current' | 'previous') => void;
   formatValue: (v: number) => string;
   label: string;
 }) {
@@ -402,11 +512,20 @@ export function DumbbellChart({
   const max = niceCeil(values.length ? Math.max(...values) : 1);
   const x = (v: number) => padL + (v / max) * plotW;
   const ticks = [0, 0.5, 1].map((t) => t * max);
-  const roving = useRovingFocus(onSelect ? rows.length : 0);
+
+  const pointPos = new Map<string, number>();
+  if (onSelectPoint) {
+    rows.forEach((r) => {
+      if (r.previous !== null) pointPos.set(`${r.id}:previous`, pointPos.size);
+      if (r.current !== null) pointPos.set(`${r.id}:current`, pointPos.size);
+    });
+  }
+  const rowClickable = !onSelectPoint && Boolean(onSelect);
+  const roving = useRovingFocus(rowClickable ? rows.length : pointPos.size);
 
   return (
     <div className="grouped-wrap" ref={roving.ref}>
-      <svg className="grouped dumbbell" viewBox={`0 0 ${W} ${H}`} role={onSelect ? 'group' : 'img'} aria-label={label} preserveAspectRatio="xMidYMid meet">
+      <svg className="grouped dumbbell" viewBox={`0 0 ${W} ${H}`} role={onSelectPoint || onSelect ? 'group' : 'img'} aria-label={label} preserveAspectRatio="xMidYMid meet">
         <title>{label}</title>
         {ticks.map((t) => (
           <g key={t}>
@@ -416,9 +535,13 @@ export function DumbbellChart({
         ))}
         {rows.map((r, i) => {
           const cy = padT + i * rowH + rowH / 2;
+          const prevPos = pointPos.get(`${r.id}:previous`);
+          const curPos = pointPos.get(`${r.id}:current`);
+          const prevSel = typeof selected === 'object' && selected?.id === r.id && selected.kind === 'previous';
+          const curSel = (typeof selected === 'object' && selected?.id === r.id && selected.kind === 'current');
           return (
             <g key={r.id}>
-              {selected === r.id ? <rect x={0} y={padT + i * rowH} width={W} height={rowH} fill="#f0fdfa" rx={3} /> : null}
+              {dumbbellRowSelected(selected, r.id) ? <rect x={0} y={padT + i * rowH} width={W} height={rowH} fill="#f0fdfa" rx={3} /> : null}
               <line x1={padL} x2={W - padR} y1={cy} y2={cy} className="grid" />
               <text x={padL - 8} y={cy + 4} className="axis-label" textAnchor="end">{r.label}</text>
               {r.current !== null && r.previous !== null ? (
@@ -437,7 +560,67 @@ export function DumbbellChart({
               {r.current === null && r.previous === null ? (
                 <text x={padL + 6} y={cy + 4} className="axis-label">—</text>
               ) : null}
-              {onSelect ? (
+              {prevSel ? (
+                <circle cx={x(r.previous!)} cy={cy} r={9} fill="none" stroke="#475569" strokeWidth={2.5} className="chart-selected-ring" />
+              ) : null}
+              {curSel ? (
+                <circle cx={x(r.current!)} cy={cy} r={9} fill="none" stroke="#0f766e" strokeWidth={2.5} className="chart-selected-ring" />
+              ) : null}
+              {onSelectPoint && prevPos !== undefined && r.previous !== null ? (
+                <circle
+                  cx={x(r.previous)}
+                  cy={cy}
+                  r={11}
+                  fill="transparent"
+                  tabIndex={roving.active === prevPos ? 0 : -1}
+                  data-roving
+                  role="button"
+                  aria-label={`${r.label} · ${previousLabel}: ${formatValue(r.previous)}`}
+                  aria-pressed={prevSel}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => {
+                    roving.setActive(prevPos);
+                    onSelectPoint(r.id, 'previous');
+                  }}
+                  onFocus={() => roving.setActive(prevPos)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectPoint(r.id, 'previous');
+                      return;
+                    }
+                    roving.onKeyDown(e, prevPos);
+                  }}
+                />
+              ) : null}
+              {onSelectPoint && curPos !== undefined && r.current !== null ? (
+                <circle
+                  cx={x(r.current)}
+                  cy={cy}
+                  r={11}
+                  fill="transparent"
+                  tabIndex={roving.active === curPos ? 0 : -1}
+                  data-roving
+                  role="button"
+                  aria-label={`${r.label} · ${currentLabel}: ${formatValue(r.current)}`}
+                  aria-pressed={curSel}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => {
+                    roving.setActive(curPos);
+                    onSelectPoint(r.id, 'current');
+                  }}
+                  onFocus={() => roving.setActive(curPos)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectPoint(r.id, 'current');
+                      return;
+                    }
+                    roving.onKeyDown(e, curPos);
+                  }}
+                />
+              ) : null}
+              {rowClickable && onSelect ? (
                 <rect
                   x={0}
                   y={padT + i * rowH}
@@ -483,6 +666,8 @@ export interface StackSeries {
   points: (number | null)[];
 }
 
+export type StackSelection = { category: string; seriesIndex?: number } | string | null;
+
 /** กราฟแท่งแนวตั้งแบบซ้อน ใช้ดูองค์ประกอบรวมในแต่ละช่วง */
 export function StackedBarChart({
   categories,
@@ -490,14 +675,16 @@ export function StackedBarChart({
   series,
   selected,
   onSelect,
+  onSelectSegment,
   formatValue,
   label,
 }: {
   categories: string[];
   categoryLabel: (id: string) => string;
   series: StackSeries[];
-  selected?: string | null;
+  selected?: StackSelection;
   onSelect?: (id: string) => void;
+  onSelectSegment?: (categoryId: string, seriesIndex: number) => void;
   formatValue: (v: number) => string;
   label: string;
 }) {
@@ -517,11 +704,22 @@ export function StackedBarChart({
   const groupW = plotW / Math.max(categories.length, 1);
   const barW = Math.max(6, Math.min(34, groupW * 0.52));
   const fmt = formatValue;
-  const roving = useRovingFocus(onSelect ? categories.length : 0);
+
+  const segPos = new Map<string, number>();
+  if (onSelectSegment) {
+    categories.forEach((_, i) => {
+      series.forEach((s, si) => {
+        const v = s.points[i];
+        if (v !== null && v > 0) segPos.set(`${i}:${si}`, segPos.size);
+      });
+    });
+  }
+  const groupClickable = !onSelectSegment && Boolean(onSelect);
+  const roving = useRovingFocus(groupClickable ? categories.length : segPos.size);
 
   return (
     <div className="stacked-wrap" ref={roving.ref}>
-      <svg className="stacked" viewBox={`0 0 ${W} ${H}`} role={onSelect ? 'group' : 'img'} aria-label={label} preserveAspectRatio="xMidYMid meet">
+      <svg className="stacked" viewBox={`0 0 ${W} ${H}`} role={onSelectSegment || onSelect ? 'group' : 'img'} aria-label={label} preserveAspectRatio="xMidYMid meet">
         <title>{label}</title>
         {ticks.map((t) => (
           <g key={t}>
@@ -538,22 +736,62 @@ export function StackedBarChart({
               {emptyColumns[i] ? (
                 <rect className="gap-band" x={gx + 1} y={padT} width={Math.max(groupW - 2, 2)} height={plotH} rx={3} />
               ) : null}
-              {selected === c ? <rect x={gx + 1} y={padT} width={groupW - 2} height={plotH} fill="#eef5fd" rx={4} /> : null}
-              {series.map((s) => {
+              {categorySelected(selected, c) ? <rect x={gx + 1} y={padT} width={groupW - 2} height={plotH} fill="#eef5fd" rx={4} /> : null}
+              {series.map((s, si) => {
                 const v = s.points[i];
                 if (v === null || v <= 0) return null;
                 const base = acc;
                 acc += v;
                 const top = y(acc);
                 const height = y(base) - top;
+                const pos = segPos.get(`${i}:${si}`);
+                const isSel = segmentSelected(selected, c, si);
                 return (
-                  <rect key={s.label} x={bx} y={top} width={barW} height={Math.max(height, 0)} fill={s.color} rx={1.5}>
-                    <title>{`${categoryLabel(c)} · ${s.label}: ${fmt(v)}`}</title>
-                  </rect>
+                  <Fragment key={s.label}>
+                    <rect
+                      x={bx}
+                      y={top}
+                      width={barW}
+                      height={Math.max(height, 0)}
+                      fill={s.color}
+                      rx={1.5}
+                      className={`chart-bar${isSel ? ' selected' : ''}`}
+                    >
+                      <title>{`${categoryLabel(c)} · ${s.label}: ${fmt(v)}`}</title>
+                    </rect>
+                    {pos !== undefined && onSelectSegment ? (
+                      <rect
+                        x={bx}
+                        y={top}
+                        width={barW}
+                        height={Math.max(height, 4)}
+                        fill="transparent"
+                        tabIndex={roving.active === pos ? 0 : -1}
+                        data-roving
+                        role="button"
+                        aria-label={`${categoryLabel(c)} · ${s.label}: ${fmt(v)}`}
+                        aria-pressed={isSel}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => {
+                          roving.setActive(pos);
+                          onSelectSegment(c, si);
+                        }}
+                        onFocus={() => roving.setActive(pos)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onSelectSegment(c, si);
+                            return;
+                          }
+                          roving.onKeyDown(e, pos);
+                        }}
+                      />
+                    ) : null}
+                  </Fragment>
                 );
               })}
               <text x={gx + groupW / 2} y={H - 16} className="axis-label" textAnchor="middle">{categoryLabel(c)}</text>
-              {onSelect ? (
+              {groupClickable && onSelect ? (
                 <rect
                   x={gx}
                   y={padT}
@@ -605,7 +843,15 @@ export interface GaugeItem {
 }
 
 /** มาตรวัดอัตรา 0–100% */
-export function GaugeChart({ items, label }: { items: GaugeItem[]; label: string }) {
+export function GaugeChart({
+  items,
+  label,
+  selectedId,
+}: {
+  items: GaugeItem[];
+  label: string;
+  selectedId?: string | null;
+}) {
   const R = 48;
   const C = 2 * Math.PI * R;
   return (
@@ -613,6 +859,7 @@ export function GaugeChart({ items, label }: { items: GaugeItem[]; label: string
       {items.map((item) => {
         const pct = item.value === null ? 0 : Math.max(0, Math.min(100, item.value));
         const color = item.color ?? '#0f766e';
+        const isSel = selectedId === item.id;
         const content = (
           <>
             <svg viewBox="0 0 120 120" aria-hidden="true">
@@ -638,11 +885,18 @@ export function GaugeChart({ items, label }: { items: GaugeItem[]; label: string
           </>
         );
         return item.onClick ? (
-          <button type="button" key={item.id} className="gauge" title={`${item.label} · เปิดตารางข้อมูล`} onClick={item.onClick}>
+          <button
+            type="button"
+            key={item.id}
+            className={`gauge${isSel ? ' selected' : ''}`}
+            title={`${item.label} · เปิดตารางข้อมูล`}
+            aria-pressed={isSel}
+            onClick={item.onClick}
+          >
             {content}
           </button>
         ) : (
-          <div key={item.id} className="gauge">{content}</div>
+          <div key={item.id} className={`gauge${isSel ? ' selected' : ''}`}>{content}</div>
         );
       })}
     </div>
@@ -655,6 +909,7 @@ export function Heatmap({
   columns,
   valueFor,
   onSelect,
+  selected,
   formatValue,
   label,
   color = '#0f766e',
@@ -663,6 +918,7 @@ export function Heatmap({
   columns: { id: string; label: string }[];
   valueFor: (rowId: string, columnId: string) => number | null;
   onSelect?: (rowId: string, columnId: string) => void;
+  selected?: { rowId: string; colId: string } | null;
   formatValue: (v: number) => string;
   label: string;
   color?: string;
@@ -745,15 +1001,17 @@ export function Heatmap({
                   : `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${0.08 + ratio * 0.8})`,
                 color: dark ? '#ffffff' : '#1e293b',
               };
+              const isSel = selected?.rowId === r.id && selected?.colId === c.id;
               return (
                 <button
                   type="button"
                   key={c.id}
-                  className="heat-cell"
+                  className={`heat-cell${isSel ? ' selected' : ''}`}
                   style={style}
                   title={`${r.label} · ${c.label}: ${formatValue(v)}`}
                   tabIndex={roving.active === pos ? 0 : -1}
                   data-roving
+                  aria-pressed={onSelect ? isSel : undefined}
                   onFocus={() => roving.setActive(pos)}
                   onKeyDown={(e) => onCellKey(e, r.id, c.id, pos)}
                   onClick={onSelect ? () => { roving.setActive(pos); onSelect(r.id, c.id); } : undefined}
@@ -782,12 +1040,14 @@ export function AltTable({
   rows,
   highlight,
   open = true,
+  onSelectRow,
 }: {
   caption: string;
   columns: string[];
   rows: { key: string; cells: (string | number)[] }[];
   highlight?: string | null;
   open?: boolean;
+  onSelectRow?: (key: string) => void;
 }) {
   return (
     <details className="alt-table" open={open}>
@@ -803,7 +1063,23 @@ export function AltTable({
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.key} className={highlight === r.key ? 'highlight' : undefined}>
+              <tr
+                key={r.key}
+                className={`${highlight === r.key ? 'highlight selected' : ''}${onSelectRow ? ' row-click' : ''}`.trim() || undefined}
+                tabIndex={onSelectRow ? 0 : undefined}
+                aria-label={onSelectRow ? `เปิดข้อมูลอ้างอิงแถว ${r.key}` : undefined}
+                onClick={onSelectRow ? () => onSelectRow(r.key) : undefined}
+                onKeyDown={
+                  onSelectRow
+                    ? (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSelectRow(r.key);
+                        }
+                      }
+                    : undefined
+                }
+              >
                 {r.cells.map((c, i) => (
                   <td key={i} className={typeof c === 'number' || /^[\d,.<]+$/.test(String(c)) ? 'num' : undefined}>
                     {c}
@@ -851,4 +1127,3 @@ export function ChartTableSwitch({
     </>
   );
 }
-

@@ -52,7 +52,6 @@ export function DataTableModal({
   const scrollRef = useRef<HTMLDivElement>(null);
   const targetRef = useRef<HTMLTableRowElement>(null);
   const metric = METRIC_MAP.get(query.metricId);
-  const unit = DATA.units.find((u) => u.id === query.unitId);
   const isAll = query.unitId === 'ALL';
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -173,6 +172,7 @@ export function DataTableModal({
     expectedValues,
   ]);
   const firstTargetKey = rows.find((r) => r.target)?.key ?? null;
+  const activeKey = `${activeItem.unitId}|${activeItem.metricId}`;
 
   useEffect(() => {
     let alive = true;
@@ -202,7 +202,7 @@ export function DataTableModal({
       box.scrollTop -
       box.clientHeight / 2 +
       row.clientHeight / 2;
-  }, [tab, firstTargetKey, activeNodeKey(activeItem)]);
+  }, [tab, firstTargetKey, activeKey]);
 
   if (!metric || !canViewMetric(role, metric)) {
     return (
@@ -443,8 +443,4 @@ export function DataTableModal({
       </div>
     </div>
   );
-}
-
-function activeNodeKey(item: DataTargetItem): string {
-  return `${item.unitId}|${item.metricId}`;
 }
