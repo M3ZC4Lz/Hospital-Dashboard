@@ -15,11 +15,25 @@ function columnName(n: number): string {
 export function WorkbookSheetGrid({
   sheet,
   highlight,
+  highlightCols,
+  highlightRows,
+  targetCells,
 }: {
   sheet: WorkbookSheet;
   highlight?: { row: number; col: number } | null;
+  highlightCols?: number[];
+  highlightRows?: number[];
+  targetCells?: { row: number; col: number }[];
 }) {
   const targetRef = useRef<HTMLTableCellElement>(null);
+  const colSet = new Set<number>(highlightCols ?? []);
+  const rowSet = new Set<number>(highlightRows ?? []);
+  const targetSet = new Set<string>((targetCells ?? []).map((t) => `${t.row}:${t.col}`));
+  if (highlight) {
+    colSet.add(highlight.col);
+    rowSet.add(highlight.row);
+    targetSet.add(`${highlight.row}:${highlight.col}`);
+  }
 
   useEffect(() => {
     targetRef.current?.scrollIntoView({ block: 'center', inline: 'center' });
@@ -96,7 +110,7 @@ export function WorkbookSheetGrid({
           <tr>
             <th className="sheet-corner" />
             {cols.map((c) => (
-              <th key={c} className={`sheet-col${highlight?.col === c ? ' sheet-col-highlight' : ''}`}>
+              <th key={c} className={`sheet-col${colSet.has(c) ? ' sheet-col-highlight' : ''}`}>
                 {columnName(c)}
               </th>
             ))}
@@ -114,18 +128,17 @@ export function WorkbookSheetGrid({
               );
             }
             return (
-              <tr key={r} className={highlight?.row === r ? 'sheet-row-highlight' : undefined}>
+              <tr key={r} className={rowSet.has(r) ? 'sheet-row-highlight' : undefined}>
                 <th className="sheet-row">{r}</th>
                 {cols.map((c) => {
                   const key = `${r}:${c}`;
                   if (covered.has(key)) return null;
                   const span = spans.get(key);
                   const value = values.get(key);
-                  const isTarget = highlight?.row === r && highlight?.col === c;
+                  const isTarget = targetSet.has(key);
                   const colHit =
-                    highlight != null &&
-                    (c === highlight.col ||
-                      (span != null && highlight.col >= c && highlight.col < c + span[1]));
+                    colSet.has(c) ||
+                    [...colSet].some((hc) => span != null && hc >= c && hc < c + span[1]);
                   return (
                     <td
                       key={c}
