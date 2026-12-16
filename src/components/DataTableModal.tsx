@@ -11,17 +11,27 @@ import {
   nf,
   periodLabel,
   statusLabel,
+  unitsWithMetric,
 } from '../lib/model';
 import type { RoleId } from '../lib/model';
 import { copyText, syncTableUrl, tableUrl } from '../lib/tableQuery';
-import type { DataQuery } from '../lib/tableQuery';
+import type { DataQuery, DataTargetItem } from '../lib/tableQuery';
 import { buildTableRows, rowsToCsv, tableRawRows } from '../lib/tableRows';
 import { useModalFocus } from '../lib/useModalFocus';
 import { WorkbookSheetGrid } from './WorkbookSheetGrid';
-import { findPeriodColumn, findValueRow, loadWorkbook } from '../lib/workbook';
+import { loadWorkbook, resolveSheetHighlight } from '../lib/workbook';
 import type { WorkbookData } from '../lib/workbook';
 
 type Tab = 'raw' | 'metric' | 'sheet';
+
+function initialItems(query: DataQuery): DataTargetItem[] {
+  if (query.items?.length) return query.items;
+  if (query.unitIds?.length) return query.unitIds.map((unitId) => ({ unitId, metricId: query.metricId }));
+  if (query.unitId === 'ALL') {
+    return unitsWithMetric(query.metricId).map((unitId) => ({ unitId, metricId: query.metricId }));
+  }
+  return [{ unitId: query.unitId, metricId: query.metricId }];
+}
 
 export function DataTableModal({
   query,
@@ -37,18 +47,67 @@ export function DataTableModal({
   const [tab, setTab] = useState<Tab>('raw');
   const [copied, setCopied] = useState<{ kind: 'csv' | 'link'; ok: boolean } | null>(null);
   const [workbook, setWorkbook] = useState<WorkbookData | null>(null);
+  const [workbookLoaded, setWorkbookLoaded] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const targetRef = useRef<HTMLTableRowElement>(null);
   const metric = METRIC_MAP.get(query.metricId);
   const unit = DATA.units.find((u) => u.id === query.unitId);
-  const clicked = unit ? cell(unit.id, query.metricId, query.period) : undefined;
-  const sourceRow =
-    clicked ??
-    DATA.rows.find((r) => r[2] === query.metricId && r[0] === query.period) ??
-    DATA.rows.find((r) => r[2] === query.metricId);
-  const sheetName = sourceRow ? DATA.sources[sourceRow[5]]?.sheet : '';
   const isAll = query.unitId === 'ALL';
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const targetItems = useMemo(
+    () =>
+      initialItems(query).filter((it) => {
+        const m = METRIC_MAP.get(it.metricId);
+        return m != null && canViewMetric(role, m);
+      }),
+    [query, role],
+  );
+
+  useEffect(() => {
+    const items = initialItems(query).filter((it) => {
+      const m = METRIC_MAP.get(it.metricId);
+      return m != null && canViewMetric(role, m);
+    });
+    const preferred = items.findIndex(
+      (it) =>
+        it.metricId === query.metricId &&
+        (query.unitId === 'ALL' || it.unitId === query.unitId) &&
+        cell(it.unitId, it.metricId, query.period) != null,
+    );
+    setActiveIndex(preferred >= 0 ? preferred : 0);
+  }, [query, role]);
+
+  const safeIndex = targetItems.length ? Math.min(activeIndex, targetItems.length - 1) : 0;
+  const activeItem = targetItems[safeIndex] ?? { unitId: query.unitId, metricId: query.metricId };
+  const activeMetric = METRIC_MAP.get(activeItem.metricId) ?? metric;
+  const activeQuery: DataQuery = useMemo(
+    () => ({ ...query, unitId: activeItem.unitId, metricId: activeItem.metricId }),
+    [query, activeItem.unitId, activeItem.metricId],
+  );
+  const activeUnit = DATA.units.find((u) => u.id === activeItem.unitId);
+  const activeUnitId = activeItem.unitId;
+  const activeMetricId = activeItem.metricId;
+  const activePeriods = useMemo(
+    () => (query.periods?.length ? query.periods : [query.period]),
+    [query],
+  );
+
+  const clicked =
+    activeUnitId !== 'ALL' ? cell(activeUnitId, activeMetricId, query.period) : undefined;
+  const samePeriodRow =
+    activeUnitId === 'ALL'
+      ? undefined
+      : DATA.rows.find(
+          (r) => r[1] === activeUnitId && r[2] === activeMetricId && r[0] === query.period,
+        );
+  const sameUnitRow =
+    activeUnitId === 'ALL'
+      ? undefined
+      : DATA.rows.find((r) => r[1] === activeUnitId && r[2] === activeMetricId);
+  const sourceRow = clicked ?? samePeriodRow ?? sameUnitRow;
+  const sheetName = sourceRow ? DATA.sources[sourceRow[5]]?.sheet ?? '' : '';
 
   useEffect(() => {
     syncTableUrl(query);
@@ -58,31 +117,78 @@ export function DataTableModal({
   useModalFocus(dialogRef, onClose);
 
   const metricRows = useMemo(() => tableRawRows(query, 'metric'), [query]);
-  const sheetRows = useMemo(() => tableRawRows(query, 'sheet'), [query]);
+  const sheetRows = useMemo(() => tableRawRows(activeQuery, 'sheet'), [activeQuery]);
   const tableTab = tab === 'sheet' ? 'sheet' : 'metric';
   const rows = useMemo(
-    () => (metric ? buildTableRows(query, tableTab, threshold) : []),
-    [metric, query, tableTab, threshold],
+    () =>
+      metric
+        ? buildTableRows(
+            tableTab === 'sheet' ? activeQuery : query,
+            tableTab,
+            threshold,
+          )
+        : [],
+    [metric, query, activeQuery, tableTab, threshold],
   );
   const rawSheet = useMemo(
     () => (workbook ? workbook.sheets.find((s) => s.name.trim() === sheetName.trim()) ?? null : null),
     [workbook, sheetName],
   );
-  const periodCol = useMemo(
-    () => (rawSheet ? findPeriodColumn(rawSheet, query.period) : null),
-    [rawSheet, query.period],
-  );
-  const samePeriodRow = DATA.rows.find((r) => r[2] === query.metricId && r[0] === query.period && (query.unitId === 'ALL' || r[1] === query.unitId));
-  const expectedValue = clicked?.[3] ?? samePeriodRow?.[3] ?? sourceRow?.[3] ?? null;
-  const highlightRow = useMemo(
-    () => (rawSheet && periodCol ? findValueRow(rawSheet, periodCol, expectedValue) : null),
-    [rawSheet, periodCol, expectedValue],
-  );
-  const highlight = periodCol && highlightRow ? { row: highlightRow, col: periodCol } : null;
+
+  const expectedValues = useMemo(() => {
+    const values: Record<string, number | null> = {};
+    for (const period of activePeriods) {
+      if (activeUnitId === 'ALL') {
+        values[period] = null;
+        continue;
+      }
+      const row = cell(activeUnitId, activeMetricId, period);
+      values[period] = row ? row[3] : null;
+    }
+    return values;
+  }, [activePeriods, activeUnitId, activeMetricId]);
+
+  const highlightResult = useMemo(() => {
+    if (!rawSheet || !activeMetric || activeUnitId === 'ALL') {
+      return { focus: null, highlightCols: [], highlightRows: [], targetCells: [] };
+    }
+    return resolveSheetHighlight(rawSheet, {
+      periods: activePeriods,
+      focusPeriod: query.period,
+      metricId: activeMetricId,
+      metricName: activeMetric.name,
+      metricShort: activeMetric.short,
+      unitId: activeUnitId,
+      unitShort: activeUnit?.short ?? activeUnitId,
+      expectedValues,
+    });
+  }, [
+    rawSheet,
+    activeMetric,
+    activePeriods,
+    query.period,
+    activeMetricId,
+    activeUnitId,
+    activeUnit,
+    expectedValues,
+  ]);
   const firstTargetKey = rows.find((r) => r.target)?.key ?? null;
 
   useEffect(() => {
-    loadWorkbook().then(setWorkbook).catch(() => setWorkbook(null));
+    let alive = true;
+    loadWorkbook()
+      .then((data) => {
+        if (alive) setWorkbook(data);
+      })
+      .catch(() => {
+        if (alive) setWorkbook(null);
+      })
+      .finally(() => {
+        if (alive) setWorkbookLoaded(true);
+      });
+    return () => {
+      alive = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -96,7 +202,7 @@ export function DataTableModal({
       box.scrollTop -
       box.clientHeight / 2 +
       row.clientHeight / 2;
-  }, [tab, firstTargetKey]);
+  }, [tab, firstTargetKey, activeNodeKey(activeItem)]);
 
   if (!metric || !canViewMetric(role, metric)) {
     return (
@@ -118,6 +224,8 @@ export function DataTableModal({
     );
   }
 
+  const shownMetric = activeMetric ?? metric;
+  const shownUnit = activeUnit;
   const copyCsv = async () => {
     const ok = await copyText(rowsToCsv(rows));
     setCopied({ kind: 'csv', ok });
@@ -129,6 +237,9 @@ export function DataTableModal({
     setCopied({ kind: 'link', ok });
     window.setTimeout(() => setCopied(null), 1600);
   };
+
+  const targetCount = highlightResult.targetCells.length;
+  const activeIsAll = isAll && targetItems.length <= 1;
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -145,8 +256,13 @@ export function DataTableModal({
           <div>
             <h2>ตารางข้อมูล</h2>
             <p className="data-subtitle">
-              {metric.name}
-              {isAll ? ' · ทุกหน่วยงาน' : unit ? ` · ${unit.name}` : ''} · {periodLabel(query.period)}
+              {shownMetric.name}
+              {activeIsAll
+                ? ' · ทุกหน่วยงาน'
+                : shownUnit
+                  ? ` · ${shownUnit.name}`
+                  : ` · ${activeUnitId}`}{' '}
+              · {periodLabel(query.period)}
             </p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="ปิด">×</button>
@@ -182,6 +298,27 @@ export function DataTableModal({
           </button>
         </div>
 
+        {targetItems.length > 1 ? (
+          <div className="data-unit-switcher" role="group" aria-label="สลับหน่วยงานหรือชีตต้นทาง">
+            {targetItems.map((it, i) => {
+              const itUnit = DATA.units.find((u) => u.id === it.unitId);
+              const itMetric = METRIC_MAP.get(it.metricId);
+              return (
+                <button
+                  key={`${it.unitId}|${it.metricId}`}
+                  type="button"
+                  className={`data-unit-btn${i === safeIndex ? ' active' : ''}`}
+                  aria-pressed={i === safeIndex}
+                  onClick={() => setActiveIndex(i)}
+                >
+                  {itUnit?.short ?? it.unitId}
+                  {itMetric && query.items?.length ? ` · ${itMetric.short}` : ''}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
         <div className="data-source-line">
           <span><b>ไฟล์:</b> {META.sourceFile}</span>
           <span><b>ชีต:</b> {sheetName || '—'}</span>
@@ -192,15 +329,29 @@ export function DataTableModal({
           <div className="data-raw">
             {rawSheet ? (
               <>
-                <WorkbookSheetGrid sheet={rawSheet} highlight={highlight} />
+                <WorkbookSheetGrid
+                  sheet={rawSheet}
+                  highlight={highlightResult.focus}
+                  highlightCols={highlightResult.highlightCols}
+                  highlightRows={highlightResult.highlightRows}
+                  targetCells={highlightResult.targetCells}
+                />
                 <p className="data-note">
-                  ไฮไลต์ = ช่องค่าที่ตรงกับ {metric.name} · {periodLabel(query.period)}
-                  {highlightRow ? ` (แถว ${highlightRow})` : ' (ไม่พบช่องที่ตรงกัน)'}
+                  ไฮไลต์ = ช่องค่าที่ตรงกับ {shownMetric.name} · {periodLabel(query.period)}
+                  {activePeriods.length > 1 ? ` และอีก ${nf(activePeriods.length)} งวด` : ''}
+                  {targetCount
+                    ? ` (${nf(targetCount)} ช่อง)`
+                    : ' (ไม่พบช่องที่ตรงกัน)'}
+                  {highlightResult.focus ? ` · แถว ${highlightResult.focus.row} คอลัมน์ ${highlightResult.focus.col}` : ''}
                 </p>
               </>
             ) : (
               <div className="data-empty">
-                {workbook ? 'ไม่พบชีตต้นทางในสำเนาไฟล์ Excel' : 'กำลังโหลดสำเนาไฟล์ Excel…'}
+                {workbookLoaded
+                  ? workbook
+                    ? 'ไม่พบชีตต้นทางในสำเนาไฟล์ Excel'
+                    : 'โหลดสำเนาไฟล์ Excel ไม่สำเร็จ'
+                  : 'กำลังโหลดสำเนาไฟล์ Excel…'}
               </div>
             )}
           </div>
@@ -255,19 +406,19 @@ export function DataTableModal({
         <details className="data-lineage">
           <summary>ที่มาและนิยามของข้อมูล</summary>
           <div className="lineage-grid">
-            <div><span>หน่วยงาน</span><b>{isAll ? 'ทุกหน่วยงาน' : `${unit?.name ?? query.unitId} (${unit?.short ?? query.unitId})`}</b></div>
-            <div><span>รหัสตัวชี้วัด</span><b className="mono">{query.metricId}</b></div>
+            <div><span>หน่วยงาน</span><b>{activeIsAll ? 'ทุกหน่วยงาน' : `${shownUnit?.name ?? activeUnitId} (${shownUnit?.short ?? activeUnitId})`}</b></div>
+            <div><span>รหัสตัวชี้วัด</span><b className="mono">{shownMetric.id}</b></div>
             <div><span>บทบาทชีต</span><b>{sourceRow ? (DATA.sources[sourceRow[5]]?.role === 'reference' ? 'ชีตตรวจเทียบ' : 'แหล่งข้อมูลหลัก') : '—'}</b></div>
-            <div><span>วิธีรวมยอด</span><b>{aggLabel(metric.agg)}</b></div>
+            <div><span>วิธีรวมยอด</span><b>{aggLabel(shownMetric.agg)}</b></div>
             <div><span>สถานะ ณ งวดที่คลิก</span><b>{clicked ? statusLabel(clicked[4]) : 'ไม่พบข้อมูล'}</b></div>
           </div>
-          <p className="lineage-def">{metric.definition}</p>
-          <p className="lineage-hint">{aggHint(metric)}</p>
-          {metric.formula ? (
+          <p className="lineage-def">{shownMetric.definition}</p>
+          <p className="lineage-hint">{aggHint(shownMetric)}</p>
+          {shownMetric.formula ? (
             <p className="lineage-formula">
-              สูตร: {metric.formula}
-              {metric.numerator ? ` · ตัวตั้ง: ${metric.numerator}` : ''}
-              {metric.denominator ? ` · ตัวหาร: ${metric.denominator}` : ''}
+              สูตร: {shownMetric.formula}
+              {shownMetric.numerator ? ` · ตัวตั้ง: ${shownMetric.numerator}` : ''}
+              {shownMetric.denominator ? ` · ตัวหาร: ${shownMetric.denominator}` : ''}
             </p>
           ) : null}
         </details>
@@ -281,7 +432,7 @@ export function DataTableModal({
           </button>
           <a
             className="btn"
-            href={`?page=explorer&metric=${encodeURIComponent(query.metricId)}`}
+            href={`?page=explorer&metric=${encodeURIComponent(shownMetric.id)}`}
             target="_blank"
             rel="noreferrer"
           >
@@ -292,4 +443,8 @@ export function DataTableModal({
       </div>
     </div>
   );
+}
+
+function activeNodeKey(item: DataTargetItem): string {
+  return `${item.unitId}|${item.metricId}`;
 }

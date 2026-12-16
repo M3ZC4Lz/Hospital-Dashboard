@@ -46,6 +46,48 @@ describe('table rows', () => {
     expect(buildTableRows(query, 'metric', 10)).toEqual([]);
   });
 
+  it('marks all periods in query.periods as target while filtering by unitIds', () => {
+    const rows = buildTableRows(
+      {
+        unitId: 'ALL',
+        unitIds: ['W5', 'W6'],
+        metricId: 'new_admit',
+        period: '2026-10',
+        periods: ['2026-09', '2026-10'],
+      },
+      'metric',
+      10,
+    );
+    expect(rows.every((r) => r.unit === 'W.5' || r.unit === 'W.6')).toBe(true);
+    expect(rows.filter((r) => r.target)).toHaveLength(4);
+    expect(new Set(rows.filter((r) => r.target).map((r) => r.period))).toEqual(
+      new Set(['2026-09', '2026-10']),
+    );
+  });
+
+  it('combines cross-metric items (ward_bed_days + icu_bed_days)', () => {
+    const rows = buildTableRows(
+      {
+        unitId: 'ALL',
+        metricId: 'ward_bed_days',
+        period: '2026-10',
+        periods: ['2026-10'],
+        items: [
+          { unitId: 'W5', metricId: 'ward_bed_days' },
+          { unitId: 'ICU', metricId: 'icu_bed_days' },
+        ],
+      },
+      'metric',
+      10,
+    );
+    const metrics = new Set(rows.map((r) => r.metric));
+    expect(rows.some((r) => r.unit === 'W.5')).toBe(true);
+    expect(rows.some((r) => r.unit === 'ICU')).toBe(true);
+    expect(metrics.size).toBeGreaterThanOrEqual(2);
+    expect(rows.filter((r) => r.target).length).toBeGreaterThan(0);
+    expect(rows.filter((r) => r.target).every((r) => r.period === '2026-10')).toBe(true);
+  });
+
   it('copies CSV with a header, one line per row and escaped quotes', () => {
     const row: TableDisplayRow = {
       key: 'W5|new_admit|2026-10',
