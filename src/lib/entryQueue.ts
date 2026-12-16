@@ -60,28 +60,34 @@ export function dropQueued(id: string): QueuedEntry[] {
   return queue;
 }
 
+async function defaultSend(item: QueuedEntry): Promise<void> {
+  await apiFetch('/api/entries', {
+    method: 'PUT',
+    body: JSON.stringify({
+      period: item.period,
+      unit: item.unit,
+      reason: item.reason || undefined,
+      confirmWarnings: item.confirmWarnings,
+      values: item.values,
+    }),
+  });
+}
+
 /** ส่งคิวทั้งหมดตามลำดับ — หยุดเมื่อเจอข้อผิดพลาดที่ไม่ใช่เครือข่าย */
-export async function flushQueue(): Promise<{ sent: number; remaining: number; error?: string }> {
+export async function flushQueue(
+  send: (item: QueuedEntry) => Promise<void> = defaultSend,
+): Promise<{ sent: number; remaining: number; flushed: { period: string; unit: string }[]; error?: string }> {
   let queue = loadQueue();
-  let sent = 0;
+  const flushed: { period: string; unit: string }[] = [];
   for (const item of [...queue]) {
     try {
-      await apiFetch('/api/entries', {
-        method: 'PUT',
-        body: JSON.stringify({
-          period: item.period,
-          unit: item.unit,
-          reason: item.reason || undefined,
-          confirmWarnings: item.confirmWarnings,
-          values: item.values,
-        }),
-      });
+      await send(item);
       queue = dropQueued(item.id);
-      sent += 1;
+      flushed.push({ period: item.period, unit: item.unit });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'ส่งไม่สำเร็จ';
-      return { sent, remaining: queue.length, error: message };
+      return { sent: flushed.length, remaining: queue.length, flushed, error: message };
     }
   }
-  return { sent, remaining: 0 };
+  return { sent: flushed.length, remaining: 0, flushed };
 }

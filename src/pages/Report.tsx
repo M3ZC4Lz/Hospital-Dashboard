@@ -3,65 +3,22 @@ import {
   META,
   MONTHLY_2026,
   UNIT_MAP,
-  cell,
   dateLabel,
   nf,
   nowLabel,
   periodLabel,
   periodShort,
   shiftPeriod,
-  statusLabel,
-  valueOf,
 } from '../lib/model';
-
-interface ReportRow {
-  label: string;
-  unit: string;
-  metric: string;
-  unitLabel: string;
-}
-
-const ROWS: ReportRow[] = [
-  { label: 'ผู้มารับบริการทั้งหมด', unit: 'HOSP', metric: 'hosp_visitors_visit', unitLabel: 'ครั้ง' },
-  { label: 'ผู้ป่วยใน', unit: 'HOSP', metric: 'hosp_inpatients', unitLabel: 'ราย' },
-  { label: 'วันนอนทั้งหมด', unit: 'HOSP', metric: 'hosp_bed_days', unitLabel: 'วัน' },
-  { label: 'ผู้ป่วยนอก OPD 1', unit: 'OPD1', metric: 'service_person', unitLabel: 'คน' },
-  { label: 'ผู้ป่วยนอก OPD 2', unit: 'OPD2', metric: 'service_person', unitLabel: 'คน' },
-  { label: 'อุบัติเหตุ–ฉุกเฉิน ER', unit: 'ER', metric: 'service_person', unitLabel: 'คน' },
-  { label: 'ผู้คลอด LR', unit: 'LR', metric: 'lr_deliveries', unitLabel: 'ราย' },
-  { label: 'รับใหม่ W.5', unit: 'W5', metric: 'new_admit', unitLabel: 'ราย' },
-  { label: 'รับใหม่ W.6', unit: 'W6', metric: 'new_admit', unitLabel: 'ราย' },
-  { label: 'ผู้ป่วย ICU', unit: 'ICU', metric: 'icu_patients_total', unitLabel: 'ราย' },
-  { label: 'ผู้รับบริการไตเทียม', unit: 'KT', metric: 'kt_patients_person', unitLabel: 'คน' },
-  { label: 'ไตเทียม', unit: 'KT', metric: 'kt_sessions', unitLabel: 'ครั้ง' },
-  { label: 'ห้องผ่าตัด OR', unit: 'OR', metric: 'or_patients', unitLabel: 'คน' },
-  { label: 'จ่ายกลาง — ล้าง', unit: 'CSSD', metric: 'cssd_wash_pieces', unitLabel: 'ชิ้น' },
-];
+import { computeReportRows } from '../lib/reportRows';
+import { fiscalYearRange, thaiFiscalYearOf } from '../lib/fiscalYear';
 
 export default function Report() {
   const [period, setPeriod] = useState(META.coverageEnd);
   const periods = useMemo(() => MONTHLY_2026.filter((p) => p <= period), [period]);
   const previous = shiftPeriod(period, -1);
 
-  const rows = useMemo(
-    () =>
-      ROWS.map((row) => {
-        const current = cell(row.unit, row.metric, period);
-        const value = current?.[3] ?? null;
-        const prev = valueOf(row.unit, row.metric, previous);
-        let delta: number | null = null;
-        if (value !== null && prev !== null && prev !== 0) delta = ((value - prev) / prev) * 100;
-        const total = periods.reduce((sum, p) => sum + (valueOf(row.unit, row.metric, p) ?? 0), 0);
-        return {
-          ...row,
-          value,
-          status: current ? statusLabel(current[4]) : 'ไม่มีข้อมูล',
-          delta,
-          total,
-        };
-      }),
-    [period, periods, previous],
-  );
+  const rows = useMemo(() => computeReportRows(period, periods), [period, periods]);
 
   return (
     <div className="page report-page">
@@ -76,6 +33,24 @@ export default function Report() {
           <p className="page-sub">ตัวเลขชุดเดียวกับแดชบอร์ด · ระดับเดือน</p>
         </div>
         <div className="page-actions report-toolbar">
+          <div className="field">
+            <span>ช่วงด่วน</span>
+            <div className="chips">
+              {(() => {
+                const fy = thaiFiscalYearOf(META.coverageEnd);
+                const fyRange = fiscalYearRange(fy, MONTHLY_2026);
+                return fyRange ? (
+                  <button
+                    type="button"
+                    className="chip no-print"
+                    onClick={() => setPeriod(fyRange.to)}
+                  >
+                    ปีงบฯ {fy}
+                  </button>
+                ) : null;
+              })()}
+            </div>
+          </div>
           <label className="field">
             <span>งวดรายงาน</span>
             <select value={period} onChange={(e) => setPeriod(e.target.value)}>
@@ -128,14 +103,19 @@ export default function Report() {
                       ? '—'
                       : `${row.delta > 0 ? '+' : ''}${row.delta.toFixed(1)}%`}
                   </td>
-                  <td className="right">{nf(row.total)}</td>
+                  <td
+                    className="right"
+                    title={row.totalAllowed ? undefined : 'ตัวชี้วัดจำนวนคน ห้ามรวมยอดข้ามเดือน'}
+                  >
+                    {row.total === null ? '—' : nf(row.total)}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <p className="caption">
-          — = เทียบไม่ได้ (เดือนก่อนไม่มีค่าหรือเป็นศูนย์) · ช่องที่ไม่มีข้อมูลแสดงสถานะแทน 0
+          — = เทียบไม่ได้หรือห้ามรวมยอดข้ามเดือน (ตัวชี้วัดจำนวนคน) · ช่องที่ไม่มีข้อมูลแสดงสถานะแทน 0
         </p>
       </section>
 

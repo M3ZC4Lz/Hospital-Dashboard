@@ -16,7 +16,7 @@ let cache: Promise<WorkbookData> | null = null;
 
 export function loadWorkbook(): Promise<WorkbookData> {
   if (!cache) {
-    cache = fetch('/data/workbook.json').then((res) => {
+    cache = fetch('/api/workbook', { credentials: 'same-origin' }).then((res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json() as Promise<WorkbookData>;
     });

@@ -14,7 +14,7 @@ import { IS_SAMPLE_DATA, META, ROLES, dateLabel } from './lib/model';
 import type { RoleId } from './lib/model';
 import { unresolvedConflicts, useConflictRegistry } from './lib/conflicts';
 import { dataSourceInfo, switchToFileData, isFileMode, switchToLiveData } from './lib/dataSource';
-import { getSession, logout, logoutAll } from './lib/api';
+import { ApiError, apiFetch, getSession, logout, logoutAll } from './lib/api';
 import type { SessionUser } from './lib/api';
 import Login from './components/Login';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -146,6 +146,12 @@ export default function App() {
     return Number.isFinite(saved) && saved >= 1 ? saved : META.suppressionDefaultN;
   });
   const [presenting, setPresenting] = useState(false);
+  const [pwOpen, setPwOpen] = useState(false);
+  const [pwCurrent, setPwCurrent] = useState('');
+  const [pwNext, setPwNext] = useState('');
+  const [pwError, setPwError] = useState('');
+  const [pwSuccess, setPwSuccess] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
   const { registry } = useConflictRegistry();
   const openHigh = unresolvedConflicts(registry, 'high').length;
 
@@ -314,6 +320,19 @@ export default function App() {
                   <span className="user-name">{session.user}</span>
                   <span className="user-role">{activeRole.label}</span>
                 </span>
+                <button
+                  type="button"
+                  className="btn small"
+                  onClick={() => {
+                    setPwOpen(true);
+                    setPwCurrent('');
+                    setPwNext('');
+                    setPwError('');
+                    setPwSuccess('');
+                  }}
+                >
+                  เปลี่ยนรหัส
+                </button>
                 <button type="button" className="btn small" onClick={signOut}>
                   ออกจากระบบ
                 </button>
@@ -374,6 +393,84 @@ export default function App() {
           </footer>
         </main>
       </div>
+
+      {pwOpen && session ? (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPwOpen(false);
+          }}
+        >
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="pw-modal-title">
+            <div className="modal-head">
+              <div>
+                <h2 id="pw-modal-title">เปลี่ยนรหัสผ่าน</h2>
+                <p className="data-subtitle">บัญชี {session.user} · ยกเลิกเซสชันเครื่องอื่นอัตโนมัติ</p>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setPwOpen(false)} aria-label="ปิด">×</button>
+            </div>
+            <form
+              className="login-form"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setPwError('');
+                setPwSuccess('');
+                if (pwNext.length < 10) {
+                  setPwError('รหัสผ่านใหม่ต้องยาวอย่างน้อย 10 ตัวอักษร');
+                  return;
+                }
+                setPwBusy(true);
+                try {
+                  await apiFetch('/api/account/password', {
+                    method: 'POST',
+                    body: JSON.stringify({ currentPassword: pwCurrent, newPassword: pwNext }),
+                  });
+                  setPwCurrent('');
+                  setPwNext('');
+                  setPwSuccess('เปลี่ยนรหัสผ่านแล้ว');
+                } catch (err) {
+                  setPwError(err instanceof ApiError ? err.message : 'เปลี่ยนรหัสผ่านไม่สำเร็จ');
+                } finally {
+                  setPwBusy(false);
+                }
+              }}
+            >
+              <label className="field">
+                <span>รหัสผ่านปัจจุบัน</span>
+                <input
+                  type="password"
+                  className="text-input"
+                  value={pwCurrent}
+                  onChange={(e) => setPwCurrent(e.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>รหัสผ่านใหม่ (อย่างน้อย 10 ตัวอักษร)</span>
+                <input
+                  type="password"
+                  className="text-input"
+                  value={pwNext}
+                  onChange={(e) => setPwNext(e.target.value)}
+                  autoComplete="new-password"
+                  minLength={10}
+                  required
+                />
+              </label>
+              {pwError ? <div className="notice warn"><strong>ไม่สำเร็จ</strong><span>{pwError}</span></div> : null}
+              {pwSuccess ? <div className="notice success"><strong>{pwSuccess}</strong></div> : null}
+              <div className="modal-actions">
+                <button type="button" className="btn" onClick={() => setPwOpen(false)}>ปิด</button>
+                <button type="submit" className="btn primary" disabled={pwBusy || !pwCurrent || pwNext.length < 10}>
+                  {pwBusy ? 'กำลังบันทึก…' : 'บันทึกรหัสผ่านใหม่'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

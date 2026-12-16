@@ -7,6 +7,8 @@ import '@fontsource/sarabun/500.css';
 import '@fontsource/sarabun/600.css';
 import '@fontsource/sarabun/700.css';
 import './styles.css';
+import './styles-builder.css';
+import './styles-print.css';
 import { isFileMode, loadRemoteDataset } from './lib/dataSource';
 import { getSession } from './lib/api';
 

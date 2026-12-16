@@ -53,6 +53,7 @@ function userGuidePlugin() {
 
 export default defineConfig({
   plugins: [react(), userGuidePlugin()],
+  build: { target: 'es2022' },
   server: {
     port: 5173,
     // ปลายทาง API เปลี่ยนได้ด้วย env เพื่อให้ E2E ชี้ไปเซิร์ฟเวอร์ทดสอบแยกพอร์ต

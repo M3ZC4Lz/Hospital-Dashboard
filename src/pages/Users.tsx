@@ -13,6 +13,15 @@ interface UserAccount {
   updatedAt: string;
 }
 
+interface AuditEvent {
+  id: number;
+  at: string;
+  user: string;
+  role: string;
+  action: string;
+  detail: Record<string, unknown>;
+}
+
 const ROLE_LABEL: Record<RoleId, string> = {
   nurse: 'พยาบาลวิชาชีพ',
   exec: 'ผู้บริหาร',
@@ -107,11 +116,35 @@ function UserRow({
     }
   }
 
+  async function unlockAccount() {
+    setSaving(true);
+    setError('');
+    try {
+      await apiFetch(`/api/users/${encodeURIComponent(account.user)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ unlock: true }),
+      });
+      onSaved(`ปลดล็อก ${account.user} แล้ว`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'ปลดล็อกไม่สำเร็จ');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <tr>
       <td className="strong">
         {account.user}
-        {account.lockedUntil ? <span className="badge high">ล็อกถึง {dateLabel(account.lockedUntil.slice(0, 10))}</span> : null}
+        {account.lockedUntil ? (
+          <>
+            {' '}
+            <span className="badge high">ล็อกถึง {dateLabel(account.lockedUntil.slice(0, 10))}</span>{' '}
+            <button type="button" className="link" onClick={unlockAccount} disabled={saving}>
+              ปลดล็อก
+            </button>
+          </>
+        ) : null}
       </td>
       <td>
         <select value={role} onChange={(e) => setRole(e.target.value as RoleId)} aria-label={`สิทธิ์ของ ${account.user}`}>
@@ -167,7 +200,10 @@ function UserRow({
 
 export default function Users() {
   const units = useMemo(() => DATA.units.filter((u) => u.id !== 'HOSP').map((u) => ({ id: u.id, short: u.short })), []);
+  const [tab, setTab] = useState<'users' | 'audit'>('users');
   const [users, setUsers] = useState<UserAccount[]>([]);
+  const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -190,9 +226,26 @@ export default function Users() {
     }
   }
 
+  async function loadAudit() {
+    setAuditLoading(true);
+    setError('');
+    try {
+      const res = await apiFetch<{ events: AuditEvent[] }>('/api/audit');
+      setEvents(res.events);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'โหลดบันทึกเหตุการณ์ไม่สำเร็จ');
+    } finally {
+      setAuditLoading(false);
+    }
+  }
+
   useEffect(() => {
     void load();
   }, []);
+
+  useEffect(() => {
+    if (tab === 'audit') void loadAudit();
+  }, [tab]);
 
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -225,9 +278,32 @@ export default function Users() {
         </div>
       </div>
 
+      <div className="view-bar" role="tablist" aria-label="มุมมองผู้ใช้และเหตุการณ์">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'users'}
+          className={`view-tab${tab === 'users' ? ' active' : ''}`}
+          onClick={() => setTab('users')}
+        >
+          จัดการบัญชี
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'audit'}
+          className={`view-tab${tab === 'audit' ? ' active' : ''}`}
+          onClick={() => setTab('audit')}
+        >
+          บันทึกเหตุการณ์
+        </button>
+      </div>
+
       {error ? <div className="notice warn"><strong>ดำเนินการไม่สำเร็จ</strong><span>{error}</span></div> : null}
       {message ? <div className="notice success"><strong>{message}</strong></div> : null}
 
+      {tab === 'users' ? (
+        <>
       <section className="card">
         <div className="card-head">
           <div>
@@ -303,6 +379,46 @@ export default function Users() {
           </table>
         </div>
       </section>
+        </>
+      ) : (
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h2>บันทึกเหตุการณ์ล่าสุด (200 รายการ)</h2>
+              <p>{auditLoading ? 'กำลังโหลด…' : `${events.length} เหตุการณ์`}</p>
+            </div>
+            <button type="button" className="btn small" onClick={() => void loadAudit()} disabled={auditLoading}>
+              รีเฟรช
+            </button>
+          </div>
+          <div className="table-scroll">
+            <table className="data compact">
+              <thead>
+                <tr>
+                  <th scope="col">เวลา</th>
+                  <th scope="col">ผู้ใช้</th>
+                  <th scope="col">สิทธิ์</th>
+                  <th scope="col">กิจกรรม</th>
+                  <th scope="col">รายละเอียด</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.length === 0 ? (
+                  <tr><td colSpan={5} className="empty-cell">ยังไม่มีบันทึกเหตุการณ์</td></tr>
+                ) : events.map((ev) => (
+                  <tr key={ev.id}>
+                    <td className="mono">{ev.at.slice(0, 19).replace('T', ' ')}</td>
+                    <td className="strong">{ev.user}</td>
+                    <td>{ev.role}</td>
+                    <td className="mono">{ev.action}</td>
+                    <td className="muted-cell mono">{JSON.stringify(ev.detail)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

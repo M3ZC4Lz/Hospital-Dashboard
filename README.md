@@ -24,7 +24,7 @@ src/                 React app (pages/, components/, lib/, data/)
 server/              API + SQLite (app.mjs, db.mjs, index.mjs, *.test.mjs)
 server/data/         ฐานข้อมูลจริง nursing.sqlite (+ -wal/-shm) — ไม่ถูก commit
 scripts/             สคริปต์สกัด Excel / นำเข้า / ทดสอบข้อมูล (Python, Node)
-public/data/         workbook.json (ค่าดิบตามชีต Excel)
+server/assets/       workbook.json (ค่าดิบตามชีต Excel — อ่านผ่าน /api/workbook หลังล็อกอิน)
 docs/                เอกสารปฏิบัติการและผลตรวจข้อมูล
 ```
 
@@ -221,5 +221,5 @@ python scripts/extract.py --source "สถิติรายงานประ�
 - การยืนยันตัวตนเป็นบัญชีในฐานข้อมูล (คุกกี้เซสชัน) ยังไม่มี SSO ของโรงพยาบาล
 - `/api/dataset` ส่งข้อมูลทั้งชุดให้ผู้ใช้ที่ล็อกอิน (ละเอียดเท่ากับ JSON ที่ฝังในบันเดิล)
 - ไฟล์ฐานข้อมูลจริง `server/data/*.sqlite`, `-wal`, `-shm` ถูก ignore ไม่ขึ้น Git
-- ไฟล์ข้อมูลจริง (`src/data/dataset.json`, `quality.json`, `public/data/workbook.json`, `.xlsx` ต้นทาง)
+- ไฟล์ข้อมูลจริง (`src/data/dataset.json`, `quality.json`, `server/assets/workbook.json`, `.xlsx` ต้นทาง)
   ถูก commit เพื่อให้ build ได้ — ควรใช้ repo แบบ private และเปลี่ยนเป็น public เฉพาะเมื่อย้ายข้อมูลจริงออกแล้ว

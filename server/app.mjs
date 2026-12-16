@@ -1,9 +1,21 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ROLES, canDecide, canViewMetric } from './policy.mjs';
 import {
   authenticate, clearCookie, createSession, deleteSession, deleteSessionsFor, hashPassword,
   parseCookies, sessionCookie, verifyUser, SESSION_COOKIE,
 } from './auth.mjs';
 import { canEditPeriod, flagToStatus, validateEntry } from './entry-rules.mjs';
+
+const WORKBOOK_PATH = join(dirname(fileURLToPath(import.meta.url)), 'assets', 'workbook.json');
+let cachedWorkbook = null;
+function loadWorkbookJson() {
+  if (cachedWorkbook) return cachedWorkbook;
+  if (!existsSync(WORKBOOK_PATH)) return null;
+  cachedWorkbook = JSON.parse(readFileSync(WORKBOOK_PATH, 'utf8'));
+  return cachedWorkbook;
+}
 
 const DECISION_STATUS = ['primary', 'reference', 'excluded'];
 
@@ -164,6 +176,7 @@ function updateUser(db, user, name, body) {
 
   const password = typeof body?.password === 'string' ? body.password : '';
   if (password && password.length < 10) return fail(400, 'รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร');
+  const unlock = Boolean(body?.unlock) || Boolean(password);
 
   const now = new Date().toISOString();
   db.prepare('UPDATE users SET role = ?, active = ?, updated_at = ? WHERE user = ?').run(
@@ -173,6 +186,7 @@ function updateUser(db, user, name, body) {
     name,
   );
   if (password) db.prepare('UPDATE users SET password_hash = ? WHERE user = ?').run(hashPassword(password), name);
+  if (unlock) db.prepare('UPDATE users SET failed_count = 0, locked_until = NULL WHERE user = ?').run(name);
   if (units !== null) replaceUnits(db, name, units);
   if (password || role !== target.role || active !== Boolean(target.active)) deleteSessionsFor(db, name);
   audit(db, user, 'user.update', {
@@ -181,8 +195,35 @@ function updateUser(db, user, name, body) {
     active,
     units: units ?? undefined,
     passwordReset: Boolean(password),
+    unlocked: Boolean(body?.unlock),
   });
   return ok({ user: userPayload(db, db.prepare('SELECT * FROM users WHERE user = ?').get(name)) });
+}
+
+function changeOwnPassword(db, user, headers, body) {
+  const currentPassword = typeof body?.currentPassword === 'string' ? body.currentPassword : '';
+  const newPassword = typeof body?.newPassword === 'string' ? body.newPassword : '';
+  const check = verifyUser(db, user.user, currentPassword);
+  if (check.status === 'locked') {
+    return fail(429, 'บัญชีถูกล็อกชั่วคราวจากการใส่รหัสผิดหลายครั้ง กรุณารอสักครู่');
+  }
+  if (check.status !== 'ok') {
+    audit(db, user, 'auth.password_change_failed', {});
+    return fail(401, 'รหัสผ่านปัจจุบันไม่ถูกต้อง');
+  }
+  if (newPassword.length < 10) return fail(400, 'รหัสผ่านใหม่ต้องยาวอย่างน้อย 10 ตัวอักษร');
+  if (newPassword === currentPassword) return fail(400, 'รหัสผ่านใหม่ต้องต่างจากรหัสผ่านเดิม');
+
+  const now = new Date().toISOString();
+  db.prepare('UPDATE users SET password_hash = ?, updated_at = ?, failed_count = 0, locked_until = NULL WHERE user = ?').run(
+    hashPassword(newPassword),
+    now,
+    user.user,
+  );
+  const currentToken = parseCookies(headers.cookie)[SESSION_COOKIE] ?? null;
+  deleteSessionsFor(db, user.user, currentToken);
+  audit(db, user, 'auth.password_change', {});
+  return ok({ ok: true });
 }
 
 function audit(db, user, action, detail) {
@@ -195,11 +236,21 @@ function audit(db, user, action, detail) {
   );
 }
 
-function datasetFor(db, user) {
+function datasetFor(db, user, headers = {}) {
   const kv = (key) => {
     const row = db.prepare('SELECT value FROM kv WHERE key = ?').get(key);
     return row ? JSON.parse(row.value) : null;
   };
+  const dataVersion = db.prepare("SELECT value FROM kv WHERE key = 'dataVersion'").get()?.value ?? '0';
+  const entriesVersion = db.prepare("SELECT value FROM kv WHERE key = 'entriesVersion'").get()?.value ?? '1';
+  const decStamp = db.prepare('SELECT COUNT(*) AS n, MAX(decided_at) AS at FROM decisions').get();
+  const taskStamp = db.prepare('SELECT COUNT(*) AS n, MAX(updated_at) AS at FROM conflict_tasks').get();
+  const etag = `"ds-${dataVersion}-${entriesVersion}-${decStamp.n}-${decStamp.at ?? ''}-${taskStamp.n}-${taskStamp.at ?? ''}-${user.role}"`;
+  const responseHeaders = { etag, 'cache-control': 'private, no-cache' };
+  if (headers['if-none-match'] === etag) {
+    return { status: 304, body: null, headers: responseHeaders };
+  }
+
   const meta = kv('meta');
   const categories = kv('categories') ?? {};
   const units = db.prepare('SELECT data FROM units ORDER BY id').all().map((r) => JSON.parse(r.data));
@@ -237,28 +288,32 @@ function datasetFor(db, user) {
         },
       ]),
   );
-  const periods2026 = [...new Set(rows.map((r) => r[0]).filter((p) => p.startsWith('2026')))].sort();
-  const coverageEnd = periods2026.length ? periods2026[periods2026.length - 1] : meta.coverageEnd;
+  const latestPeriod = rows.reduce((max, r) => (r[0] > max ? r[0] : max), meta.coverageEnd);
+  const latestYear = latestPeriod.slice(0, 4);
+  const periodsLatestYear = [...new Set(rows.map((r) => r[0]).filter((p) => p.startsWith(latestYear)))].sort();
+  const coverageEnd = periodsLatestYear.length ? periodsLatestYear[periodsLatestYear.length - 1] : meta.coverageEnd;
   const updatedAt =
     db.prepare('SELECT MAX(updated_at) AS at FROM cells').get().at ?? `${meta.importedAt}T00:00:00.000Z`;
-  const entriesVersion = db.prepare("SELECT value FROM kv WHERE key = 'entriesVersion'").get()?.value ?? '1';
-  return ok({
-    meta: {
-      ...meta,
-      rowCount: rows.length,
-      monthsCovered: periods2026.length || meta.monthsCovered,
-      coverageEnd,
+  return ok(
+    {
+      meta: {
+        ...meta,
+        rowCount: rows.length,
+        monthsCovered: periodsLatestYear.length || meta.monthsCovered,
+        coverageEnd,
+      },
+      categories,
+      units,
+      metrics,
+      rows,
+      sources,
+      updatedAt,
+      entriesVersion,
+      decisions,
+      tasks,
     },
-    categories,
-    units,
-    metrics,
-    rows,
-    sources,
-    updatedAt,
-    entriesVersion,
-    decisions,
-    tasks,
-  });
+    responseHeaders,
+  );
 }
 
 function periodsFor(db) {
@@ -273,8 +328,10 @@ function periodsFor(db) {
 }
 
 function recordsFor(db, user, query) {
-  const from = query.get('from') ?? '2026-01';
-  const to = query.get('to') ?? '2026-12';
+  const metaRow = db.prepare("SELECT value FROM kv WHERE key = 'meta'").get();
+  const defaultYear = metaRow ? JSON.parse(metaRow.value).coverageEnd.slice(0, 4) : '2026';
+  const from = query.get('from') ?? `${defaultYear}-01`;
+  const to = query.get('to') ?? `${defaultYear}-12`;
   if (!/^\d{4}-\d{2}$/.test(from) || !/^\d{4}-\d{2}$/.test(to)) return fail(400, 'ช่วงงวดต้องเป็น YYYY-MM');
   const unit = query.get('unit');
   const metric = query.get('metric');
@@ -300,7 +357,7 @@ function recordsFor(db, user, query) {
     sql += ' AND c.origin = ?';
     params.push(origin);
   }
-  if (user.role !== 'data') {
+  if (user.role !== 'data' && user.role !== 'exec') {
     sql += " AND c.metric NOT IN (SELECT id FROM metrics WHERE category = 'quality')";
   }
   sql += ' ORDER BY c.period, c.unit, c.metric';
@@ -765,6 +822,9 @@ export function handle(db, { method, path, query, headers, body, ip }) {
     audit(db, user, 'auth.logout_all', {});
     return { status: 200, body: { ok: true }, headers: { 'set-cookie': clearCookie() } };
   }
+  if (method === 'POST' && path === '/api/account/password') {
+    return changeOwnPassword(db, user, headers, body);
+  }
 
   if (method === 'GET' && path === '/api/users') return listUsers(db, user);
   if (method === 'POST' && path === '/api/users') return createUser(db, user, body);
@@ -782,7 +842,11 @@ export function handle(db, { method, path, query, headers, body, ip }) {
     }
   }
 
-  if (method === 'GET' && path === '/api/dataset') return datasetFor(db, user);
+  if (method === 'GET' && path === '/api/dataset') return datasetFor(db, user, headers);
+  if (method === 'GET' && path === '/api/workbook') {
+    const wb = loadWorkbookJson();
+    return wb ? ok(wb) : fail(404, 'ยังไม่มีสำเนาไฟล์ Excel — รัน python scripts/dump_workbook.py');
+  }
   if (method === 'GET' && path === '/api/periods') return periodsFor(db);
 
   if (method === 'GET' && path === '/api/units') {

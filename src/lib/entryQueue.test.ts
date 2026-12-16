@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'vitest';
-import { mergeQueue } from './entryQueue';
+import { describe, expect, test, vi } from 'vitest';
+import { flushQueue, mergeQueue, saveQueue } from './entryQueue';
 import type { QueuedEntry } from './entryQueue';
 
 const item = (period: string, unit: string, value: number): QueuedEntry => ({
@@ -22,5 +22,28 @@ describe('mergeQueue', () => {
 
   test('เพิ่มรายการใหม่ได้', () => {
     expect(mergeQueue([], item('2026-11', 'W5', 1))).toHaveLength(1);
+  });
+
+  test('flushQueue คืนรายการที่ส่งสำเร็จและหยุดเมื่อเกิดข้อผิดพลาด', async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    });
+    try {
+      saveQueue([item('2026-11', 'W5', 1), item('2026-11', 'W6', 2)]);
+      const send = vi
+        .fn()
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('network down'));
+      const res = await flushQueue(send);
+      expect(res.sent).toBe(1);
+      expect(res.remaining).toBe(1);
+      expect(res.flushed).toEqual([{ period: '2026-11', unit: 'W5' }]);
+      expect(res.error).toBe('network down');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

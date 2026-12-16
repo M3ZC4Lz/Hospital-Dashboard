@@ -6,7 +6,7 @@ export interface WardRow {
   unit: string;
   unitId: string;
   metric: string;
-  admissions: number;
+  admissions: number | null;
   discharges: number | null;
   bedDays: number | null;
   status: string;
@@ -54,7 +54,7 @@ export function WardPanel({ rows, onOpen }: Props) {
                   onKeyDown={keyOpen(open)}
                 >
                   <td className="strong">{r.unit}</td>
-                  <td className="right">{nf(r.admissions)}</td>
+                  <td className="right">{r.admissions === null ? '—' : nf(r.admissions)}</td>
                   <td className="right">{r.discharges === null ? '—' : nf(r.discharges)}</td>
                   <td className="right">{r.bedDays === null ? '—' : nf(r.bedDays)}</td>
                   <td className="right">{r.discharges && r.bedDays ? nf(r.bedDays / r.discharges, 1) : '—'}</td>

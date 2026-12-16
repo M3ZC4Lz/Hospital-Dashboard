@@ -4,6 +4,7 @@ import {
   buildEntryPayload,
   ENTRY_FLAG_LABEL,
   entryProgress,
+  findEmptyOkMetrics,
   isPeriodEditable,
 } from '../lib/entryForm';
 import type { EntryDraft, EntryFlag } from '../lib/entryForm';
@@ -14,6 +15,7 @@ import {
   MONTHLY_2026,
   metricsForUnit,
   periodLabel,
+  shiftPeriod,
 } from '../lib/model';
 import type { Metric, RoleId } from '../lib/model';
 
@@ -207,6 +209,24 @@ export default function Entry({ role, allowedUnits }: Props) {
     localStorage.setItem(draftKey(period, unit), JSON.stringify(draft));
   }, [draft, period, unit, online, readOnly]);
 
+  const clearFlushedDrafts = async (flushed: { period: string; unit: string }[]) => {
+    let touchesCurrent = false;
+    for (const item of flushed) {
+      try {
+        localStorage.removeItem(draftKey(item.period, item.unit));
+      } catch {
+        /* ไม่มี localStorage */
+      }
+      if (item.period === period && item.unit === unit) touchesCurrent = true;
+    }
+    if (touchesCurrent) {
+      setDraft({});
+      setRestoredDraft(false);
+      const res = await apiFetch<{ values: EntryValue[] }>(`/api/entries?period=${period}&unit=${unit}`).catch(() => null);
+      if (res) setValues(res.values);
+    }
+  };
+
   // ส่งรายการที่ค้างจากตอนออฟไลน์เมื่อกลับมาออนไลน์
   useEffect(() => {
     let cancelled = false;
@@ -215,6 +235,8 @@ export default function Entry({ role, allowedUnits }: Props) {
       const result = await flushQueue();
       if (cancelled) return;
       setQueued(loadQueue().length);
+      if (result.flushed.length) await clearFlushedDrafts(result.flushed);
+      if (cancelled) return;
       if (result.sent) {
         setMessage(`ส่งข้อมูลที่ค้างไว้แล้ว ${result.sent} รายการ`);
       } else if (result.error) {
@@ -227,6 +249,7 @@ export default function Entry({ role, allowedUnits }: Props) {
       cancelled = true;
       window.removeEventListener('online', attempt);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // เตือนก่อนออกจากหน้าเมื่อยังมีร่างที่ไม่ได้บันทึก
@@ -239,6 +262,38 @@ export default function Entry({ role, allowedUnits }: Props) {
     window.addEventListener('beforeunload', guard);
     return () => window.removeEventListener('beforeunload', guard);
   }, [draft]);
+
+  const copyPreviousMonth = async () => {
+    setError('');
+    setMessage('');
+    const prev = shiftPeriod(period, -1);
+    try {
+      const res = await apiFetch<{ values: EntryValue[] }>(`/api/entries?period=${prev}&unit=${unit}`);
+      const prevMap = new Map(res.values.map((v) => [v.metric, v]));
+      const nextDraft: EntryDraft = { ...draft };
+      let copied = 0;
+      for (const m of metrics) {
+        const cur = valueOf(m.id);
+        const isEmpty = cur.flag === 'ok' && cur.value.trim() === '';
+        if (!isEmpty) continue;
+        const src = prevMap.get(m.id);
+        if (!src || (src.flag === 'ok' && src.value === null)) continue;
+        nextDraft[m.id] = {
+          value: src.flag === 'ok' && src.value !== null ? String(src.value) : '',
+          flag: src.flag,
+        };
+        copied += 1;
+      }
+      if (!copied) {
+        setMessage(`ไม่มีช่องว่างที่คัดลอกจาก ${periodLabel(prev)} ได้`);
+        return;
+      }
+      setDraft(nextDraft);
+      setMessage(`คัดลอก ${copied} ช่องว่างจาก ${periodLabel(prev)} แล้ว — ตรวจก่อนกดบันทึก`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'คัดลอกค่าเดือนก่อนไม่สำเร็จ');
+    }
+  };
 
   const discardDraft = () => {
     try {
@@ -261,8 +316,17 @@ export default function Entry({ role, allowedUnits }: Props) {
   };
 
   const setValue = (metric: string, patch: Partial<{ value: string; flag: EntryFlag }>) => {
+    const existing = values.find((v) => v.metric === metric);
     const prev = valueOf(metric);
-    setDraft((d) => ({ ...d, [metric]: { ...prev, ...patch } }));
+    const next = { ...prev, ...patch };
+    setDraft((d) => {
+      if (!existing && next.flag === 'ok' && next.value.trim() === '') {
+        const copy = { ...d };
+        delete copy[metric];
+        return copy;
+      }
+      return { ...d, [metric]: next };
+    });
   };
 
   const save = async (confirmWarnings = false) => {
@@ -274,6 +338,12 @@ export default function Entry({ role, allowedUnits }: Props) {
     }
     if (locked && !reason.trim()) {
       setError('งวดนี้ถูกล็อก — ระบุเหตุผลก่อนบันทึก');
+      return;
+    }
+    const emptyOk = findEmptyOkMetrics(draft);
+    if (emptyOk.length) {
+      const names = emptyOk.map((id) => METRIC_MAP.get(id)?.name ?? id).join(', ');
+      setError(`กรุณาใส่ตัวเลข หรือเปลี่ยนสถานะเป็น “ไม่มีข้อมูล” / “ไม่เกี่ยวข้อง” (${names})`);
       return;
     }
     const versions = new Map(values.map((v) => [v.metric, v.version]));
@@ -508,6 +578,7 @@ export default function Entry({ role, allowedUnits }: Props) {
             onClick={async () => {
               const result = await flushQueue();
               setQueued(loadQueue().length);
+              if (result.flushed.length) await clearFlushedDrafts(result.flushed);
               if (result.sent) setMessage(`ส่งข้อมูลที่ค้างไว้แล้ว ${result.sent} รายการ`);
               else if (result.error) setError(`ยังส่งไม่ได้: ${result.error}`);
             }}
@@ -587,6 +658,15 @@ export default function Entry({ role, allowedUnits }: Props) {
             ) : null}
 
             <div className="entry-actions">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => void copyPreviousMonth()}
+                disabled={readOnly}
+                title="เติมเฉพาะช่องที่ยังว่างจากงวดก่อนหน้า"
+              >
+                คัดลอกค่าเดือนก่อน
+              </button>
               <button type="button" className="btn" onClick={discardDraft} disabled={!Object.keys(draft).length}>
                 ยกเลิกการแก้ไข
               </button>

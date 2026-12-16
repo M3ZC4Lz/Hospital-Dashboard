@@ -2,7 +2,7 @@
 import type { TrendSeries } from './Charts';
 import { Icon } from './Icons';
 import { PanelHead } from './PanelHead';
-import { DATA, display, nf, periodLabel, statusLabel } from '../lib/model';
+import { DATA, canViewCategory, display, nf, periodLabel, statusLabel } from '../lib/model';
 import type { Metric, RoleId, UnitInfo, Status } from '../lib/model';
 
 export interface TrendRow {
@@ -64,7 +64,7 @@ export function TrendPanel({
                     <option value={metric.id}>{metric.name}</option>
                   ) : (
                     Object.entries(DATA.categories)
-                      .filter(([id]) => id !== 'quality' || role === 'data')
+                      .filter(([id]) => canViewCategory(role, id))
                       .map(([id, label]) => {
                         const opts = metricOptions.filter((m) => m.category === id);
                         if (!opts.length) return null;

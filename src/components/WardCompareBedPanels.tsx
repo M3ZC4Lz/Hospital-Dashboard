@@ -1,13 +1,13 @@
 import type { ComponentProps } from 'react';
 import { AltTable, ChartTableSwitch, GaugeChart, GroupedBarChart, Heatmap, StackedBarChart } from './Charts';
 import { PanelHead } from './PanelHead';
-import { nf, periodLabel, periodShort } from '../lib/model';
+import { nf, periodLabel, periodShort, yearLabel } from '../lib/model';
 
 export interface WardCompareRow {
   id: string;
   label: string;
   metric: string;
-  admit: number;
+  admit: number | null;
   discharge: number | null;
 }
 
@@ -43,7 +43,7 @@ export function AdmissionPanel({
             columns={['หอผู้ป่วย', 'รับใหม่ / ผู้ป่วย', 'จำหน่าย']}
             rows={wardCompare.map((w) => ({
               key: w.id,
-              cells: [w.label, nf(w.admit), w.discharge === null ? '—' : nf(w.discharge)],
+              cells: [w.label, w.admit === null ? '—' : nf(w.admit), w.discharge === null ? '—' : nf(w.discharge)],
             }))}
           />
         }
@@ -66,7 +66,7 @@ export function BedCompositionPanel({
 }) {
   return (
     <section className="panel w5">
-      <PanelHead th="องค์ประกอบวันนอนรายเดือน" right={<span className="panel-chip">ปี 2569</span>} />
+      <PanelHead th="องค์ประกอบวันนอนรายเดือน" right={<span className="panel-chip">{periods.length ? yearLabel(periods[periods.length - 1]) : '—'}</span>} />
       <ChartTableSwitch
         label="วันนอนรายเดือนแยกตามหอผู้ป่วย"
         chart={

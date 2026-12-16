@@ -188,7 +188,7 @@ node node_modules\vite\bin\vite.js build --outDir "$env:TEMP\hd-build" --emptyOu
 ## ตามไฟล์ Excel (ค่าดิบ)
 
 แท็บ “ตามไฟล์ Excel” ในหน้า `?page=records` แสดงทุกชีตตามตำแหน่งเดิม (แถว/คอลัมน์/merged)
-โดยอ่านจาก `public/data/workbook.json`.
+โดยอ่านผ่าน `/api/workbook` จาก `server/assets/workbook.json` (ต้องเข้าสู่ระบบก่อน).
 
 ```powershell
 python scripts\dump_workbook.py   # รันใหม่เมื่อไฟล์ Excel เปลี่ยน

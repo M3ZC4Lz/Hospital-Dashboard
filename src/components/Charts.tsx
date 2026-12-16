@@ -94,7 +94,7 @@ export function TrendChart({ series, periods, selected, onSelect, formatValue, l
           <g key={t}>
             <line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} className="grid" />
             <text x={padL - 12} y={y(t) + 4} className="axis-label" textAnchor="end">
-              {fmt(Math.round(t))}
+              {max < 4 ? fmt(t) : fmt(Math.round(t))}
             </text>
           </g>
         ))}

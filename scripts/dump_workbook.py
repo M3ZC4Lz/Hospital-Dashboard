@@ -10,7 +10,7 @@ import openpyxl
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "สถิติรายงานประจำเดือนฝ่ายการปี2569.xlsx"
-OUT = ROOT / "public" / "data" / "workbook.json"
+OUT = ROOT / "server" / "assets" / "workbook.json"
 
 
 def display(value):

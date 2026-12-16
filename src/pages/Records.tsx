@@ -57,7 +57,7 @@ function currentPeriod(): string {
 function periodsForYear(): string[] {
   const list = MONTHLY_2026.slice();
   const cur = currentPeriod();
-  if (cur.startsWith('2026-') && cur > list[list.length - 1]) list.push(cur);
+  if (list.length === 0 || cur > list[list.length - 1]) list.push(cur);
   return list;
 }
 
@@ -106,7 +106,8 @@ export default function Records({ role }: Props) {
   });
   const [from, setFrom] = useState(() => {
     const q = new URLSearchParams(window.location.search).get('from');
-    return q && periodsForYear().includes(q) ? q : '2026-01';
+    const available = periodsForYear();
+    return q && available.includes(q) ? q : (available[0] ?? '2026-01');
   });
   const [to, setTo] = useState(() => {
     const q = new URLSearchParams(window.location.search).get('to');
@@ -234,6 +235,10 @@ export default function Records({ role }: Props) {
 
   useEffect(() => {
     if (view !== 'sheet' || workbook) return;
+    if (isFileMode()) {
+      setSheetError('โหมดไฟล์สำรองไม่รวมสำเนา Excel — เชื่อมต่อเซิร์ฟเวอร์เพื่อเปิดดู');
+      return;
+    }
     setSheetLoading(true);
     setSheetError('');
     loadWorkbook()
@@ -277,11 +282,22 @@ export default function Records({ role }: Props) {
     if (metric) query.set('metric', metric);
     if (status) query.set('status', status);
     try {
-      const res = isFileMode()
-        ? { records: staticRecords(role, { from, to, unit, metric, origin, status }) }
-        : await apiFetch<{ records: RecordRow[] }>(`/api/records?${query.toString()}`);
+      let allRecords: RecordRow[];
+      if (isFileMode()) {
+        allRecords = staticRecords(role, { from, to, unit, metric, origin, status });
+      } else {
+        allRecords = [];
+        let pageOffset = 0;
+        while (true) {
+          query.set('offset', String(pageOffset));
+          const res = await apiFetch<{ total: number; records: RecordRow[] }>(`/api/records?${query.toString()}`);
+          allRecords.push(...res.records);
+          pageOffset += res.records.length;
+          if (res.records.length === 0 || allRecords.length >= res.total) break;
+        }
+      }
       // “ทุกหน่วยงาน” ใน CSV ต้องตรงกับ matrix (ไม่รวมภาพรวม/HOSP และหน่วยที่ไม่มีในเมทริกซ์)
-      const records = unit === 'all' ? res.records.filter((r) => units.some((u) => u.id === r.unit)) : res.records;
+      const records = unit === 'all' ? allRecords.filter((r) => units.some((u) => u.id === r.unit)) : allRecords;
       const body = records.map((r) => [
         r.period,
         DATA.units.find((u) => u.id === r.unit)?.short ?? r.unit,
@@ -604,15 +620,17 @@ export default function Records({ role }: Props) {
             </div>
             <div className="modal-actions">
               <button type="button" className="btn" onClick={() => setDetail(null)}>ปิด</button>
-              <button
-                type="button"
-                className="btn primary"
-                onClick={() => {
-                  window.location.href = `?page=entry&period=${detail.period}&unit=${detail.unit}`;
-                }}
-              >
-                ไปแก้ไข
-              </button>
+              {role !== 'exec' ? (
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => {
+                    window.location.href = `?page=entry&period=${detail.period}&unit=${detail.unit}`;
+                  }}
+                >
+                  ไปแก้ไข
+                </button>
+              ) : null}
             </div>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { buildEntryPayload, entryProgress, isPeriodEditable } from './entryForm';
+import { buildEntryPayload, entryProgress, findEmptyOkMetrics, isPeriodEditable } from './entryForm';
 
 describe('buildEntryPayload', () => {
   test('omits untouched metrics', () => {
@@ -17,6 +17,16 @@ describe('buildEntryPayload', () => {
 
   test('drops text in non-ok flags', () => {
     expect(buildEntryPayload({ c: { value: '9', flag: 'na' } })[0].value).toBeNull();
+  });
+
+  test('detects empty values when flag is ok', () => {
+    expect(
+      findEmptyOkMetrics({
+        a: { value: '  ', flag: 'ok' },
+        b: { value: '0', flag: 'ok' },
+        c: { value: '', flag: 'no_data' },
+      }),
+    ).toEqual(['a']);
   });
 });
 

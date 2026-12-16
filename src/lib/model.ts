@@ -1,5 +1,3 @@
-import realRaw from '../data/dataset.json';
-import sampleRaw from '../data/sample/dataset.json';
 
 export type Status = 'ok' | 'zero' | 'awaiting' | 'no_data' | 'na' | 'check' | 'unparsed';
 export type Agg = 'sum' | 'no_month_sum' | 'no_unit_sum' | 'rate' | 'point' | 'pending';
@@ -59,7 +57,10 @@ export interface Dataset {
 
 /** โหมดข้อมูลทดสอบ: รันด้วย `npm run dev:sample` (อ่าน src/data/sample) โดยไม่แตะข้อมูลจริง */
 export const IS_SAMPLE_DATA = import.meta.env.VITE_DATASET === 'sample';
-const raw = IS_SAMPLE_DATA ? sampleRaw : realRaw;
+// โหลดชุดข้อมูลสำรองด้วย dynamic import เพื่อไม่ให้ติดไปใน main bundle
+const raw = IS_SAMPLE_DATA
+  ? (await import('../data/sample/dataset.json')).default
+  : (await import('../data/dataset.json')).default;
 
 export const DATA = raw as unknown as Dataset;
 export const META = DATA.meta;
@@ -255,17 +256,21 @@ export const ROLES: { id: RoleId; label: string; detail: string }[] = [
   {
     id: 'exec',
     label: 'ผู้บริหาร / ผู้อำนวยการ',
-    detail: 'เห็นข้อมูลสรุปทุกหน่วยงาน ไม่เห็นหมวดคุณภาพและความปลอดภัย',
+    detail: 'เห็นข้อมูลสรุปทุกหน่วยงานและหมวดคุณภาพและความปลอดภัย (อ่านอย่างเดียว)',
   },
   {
     id: 'data',
     label: 'ผู้รับผิดชอบข้อมูล',
-    detail: 'เห็นทุกหมวด รวมเหตุการณ์คุณภาพและความปลอดภัย',
+    detail: 'เห็นทุกหมวด รวมเหตุการณ์คุณภาพและความปลอดภัย และแก้ไข/ยืนยันข้อมูลได้',
   },
 ];
 
+export function canViewCategory(role: RoleId, categoryId: string): boolean {
+  return categoryId !== 'quality' || role === 'data' || role === 'exec';
+}
+
 export function canViewMetric(role: RoleId, metric: Metric): boolean {
-  return metric.category !== 'quality' || role === 'data' || role === 'exec';
+  return canViewCategory(role, metric.category);
 }
 
 export interface DisplayValue {

@@ -1,0 +1,227 @@
+@media print {
+  body.is-report .footer {
+    display: none !important;
+  }
+
+  .report-toolbar {
+    display: none !important;
+  }
+
+  .report-table {
+    font-size: 11px;
+  }
+
+  .report-table tr,
+  .report-signatures {
+    break-inside: avoid;
+  }
+}
+
+@media print {
+  .chart-view-switch { display: none !important; }
+}
+
+@media print {
+  body {
+    background: #fff;
+    font-size: 12px;
+  }
+
+  .modal-backdrop {
+    display: none !important;
+  }
+
+  .sidebar,
+  .topbar,
+  .no-print,
+  .filters,
+  .card-controls,
+  .saved-controls,
+  .explorer-controls,
+  .explorer-row,
+  .pager,
+  .saved-views,
+  .page-actions {
+    display: none !important;
+  }
+
+  .app-shell {
+    display: block;
+  }
+
+  .main {
+    max-width: none;
+    padding: 0;
+  }
+
+  .card,
+  .kpi {
+    box-shadow: none;
+    border: 1px solid #e2e8f0;
+    break-inside: avoid;
+  }
+
+  .card {
+    page-break-inside: avoid;
+  }
+
+  .trend {
+    max-height: 240px;
+  }
+
+  table.data th {
+    background: #f1f5f9;
+  }
+
+  .dash-grid {
+    display: block;
+  }
+
+  .panel {
+    break-inside: avoid;
+    margin-bottom: 8px;
+  }
+
+  .panel.w8,
+  .panel.w12 {
+    break-inside: auto;
+  }
+
+  .table-scroll {
+    overflow: visible;
+  }
+
+  table.data {
+    font-size: 12px;
+  }
+
+  .footer {
+    margin-top: 16px;
+  }
+
+  .alt-table[open] > summary {
+    display: none;
+  }
+
+  .print-head {
+    display: flex;
+  }
+
+  tr.decision-row,
+  .decision-cell {
+    display: none;
+  }
+
+  details.check-card:not([open]) > *:not(summary) {
+    display: block;
+  }
+}
+
+@media print {
+  body.is-builder { background: #fff; }
+  body.is-builder .sidebar,
+  body.is-builder .topbar,
+  body.is-builder .footer,
+  body.is-builder .page-head,
+  body.is-builder .builder-side,
+  body.is-builder .builder-canvas-head,
+  body.is-builder .page-tabs,
+  body.is-builder .paper-tools,
+  body.is-builder .share-banner,
+  body.is-builder .toast,
+  body.is-builder .print-head,
+  body.is-builder .widget-tools,
+  body.is-builder .widget-grip,
+  body.is-builder .resize-handle {
+    display: none !important;
+  }
+  body.is-builder .main { padding: 0 !important; max-width: none !important; }
+  body.is-builder .builder-layout,
+  body.is-builder .builder-canvas { display: block; }
+  body.is-builder .paper-shell {
+    background: #fff;
+    border: 0;
+    padding: 0;
+    border-radius: 0;
+    display: block;
+    overflow: visible;
+  }
+  body.is-builder .paper-zoom { zoom: 1 !important; }
+  body.is-builder .paper {
+    display: flex !important;
+    flex-direction: column;
+    width: 100% !important;
+    max-width: none !important;
+    height: var(--paper-h) !important;
+    min-height: 0 !important;
+    padding: var(--paper-pad) !important;
+    margin: 0 !important;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+    break-after: page;
+    page-break-after: always;
+  }
+  body.is-builder .paper:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+  body.is-builder .paper-canvas {
+    background: none;
+    border: 0;
+    margin: 0;
+    overflow: hidden;
+  }
+  body.is-builder .paper-head { margin-bottom: 6px; }
+  body.is-builder .paper-foot { margin-top: 6px; }
+  body.is-builder .builder-grid { gap: 6px; }
+  body.is-builder .builder-widget {
+    break-inside: avoid;
+    box-shadow: none;
+    border: 1px solid var(--w-border);
+  }
+  body.is-builder .builder-widget.break-before {
+    break-before: page;
+    border-top: 1px solid #e2e8f0;
+  }
+  body.is-builder .paper-axis,
+  body.is-builder .snap-guide,
+  body.is-builder .align-bar {
+    display: none !important;
+  }
+  body.is-builder .widget-head {
+    padding: 4px 7px;
+    background: var(--w-head-bg) !important;
+    color: var(--w-head-fg) !important;
+    box-shadow: var(--w-head-shadow) !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  body.is-builder .widget-title b { color: var(--w-head-fg) !important; }
+  body.is-builder .widget-title span { color: var(--w-head-sub) !important; }
+  body.is-builder .paper { background: var(--paper-bg) !important; }
+  body.is-builder .widget-tools { display: none !important; }
+  body.is-builder .trend { max-height: 190px; }
+  body.is-builder .builder-widget .caption { font-size: 8px; }
+}
+
+@media print {
+  .rate-row { break-inside: avoid; }
+  .occupancy-empty { background: transparent; }
+}
+
+@media print {
+  .rate-flag { border-color: #d97706; }
+}
+
+@media print {
+  .skip-link,
+  .boot-screen {
+    display: none !important;
+  }
+
+  .decision-actions,
+  .decision-cell .link {
+    display: none !important;
+  }
+}

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ALL_PERIODS,
   DATA,
   META,
   METRIC_MAP,
   MONTHLY_2026,
   ROLES,
   aggLabel,
+  canViewCategory,
   canViewMetric,
 
   cell,
@@ -22,6 +24,7 @@ import {
 import type { RoleId, Status } from '../lib/model';
 import { downloadCsv, toCsvWithMeta } from '../lib/csv';
 import { Sparkline } from '../components/Sparkline';
+import { calendarYearRange, fiscalYearRange, thaiFiscalYearOf } from '../lib/fiscalYear';
 
 type GroupBy = 'month' | 'quarter' | 'year' | 'unit';
 type SortKey = 'period' | 'value';
@@ -379,7 +382,7 @@ export default function Explorer({ role, threshold }: { role: RoleId; threshold:
                 <option value={metricId}>{metric.name}</option>
               ) : null}
               {Object.entries(DATA.categories)
-                .filter(([id]) => id !== 'quality' || role === 'data')
+                .filter(([id]) => canViewCategory(role, id))
                 .map(([id, label]) => {
                   const opts = metricMatches.filter((m) => m.category === id);
                   if (!opts.length) return null;
@@ -396,15 +399,48 @@ export default function Explorer({ role, threshold }: { role: RoleId; threshold:
           <label className="field">
             <span>ตั้งแต่</span>
             <select value={from} onChange={(e) => { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value); }}>
-              {MONTHLY_2026.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
+              {ALL_PERIODS.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
             </select>
           </label>
           <label className="field">
             <span>ถึง</span>
             <select value={to} onChange={(e) => { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value); }}>
-              {MONTHLY_2026.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
+              {ALL_PERIODS.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
             </select>
           </label>
+          <div className="field">
+            <span>ช่วงด่วน</span>
+            <div className="chips">
+              {(() => {
+                const latestBe = Number(META.coverageEnd.slice(0, 4)) + 543;
+                const fy = thaiFiscalYearOf(META.coverageEnd);
+                const fyRange = fiscalYearRange(fy, ALL_PERIODS);
+                const calRange = calendarYearRange(latestBe, ALL_PERIODS);
+                return (
+                  <>
+                    {calRange ? (
+                      <button
+                        type="button"
+                        className={`chip${from === calRange.from && to === calRange.to ? ' active' : ''}`}
+                        onClick={() => { setFrom(calRange.from); setTo(calRange.to); }}
+                      >
+                        ปี {latestBe}
+                      </button>
+                    ) : null}
+                    {fyRange ? (
+                      <button
+                        type="button"
+                        className={`chip${from === fyRange.from && to === fyRange.to ? ' active' : ''}`}
+                        onClick={() => { setFrom(fyRange.from); setTo(fyRange.to); }}
+                      >
+                        ปีงบฯ {fy}
+                      </button>
+                    ) : null}
+                  </>
+                );
+              })()}
+            </div>
+          </div>
           <label className="field">
             <span>จัดกลุ่ม / สรุป</span>
             <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)}>

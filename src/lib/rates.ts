@@ -422,9 +422,9 @@ export function occupancyRows(periods: string[], read: CellReader = datasetReade
   });
 }
 
-/** ตรวจสิทธิ์: อัตราที่ใช้ตัวชี้วัดหมวดคุณภาพเห็นเฉพาะบทบาทผู้รับผิดชอบข้อมูล */
+/** ตรวจสิทธิ์: อัตราที่ใช้ตัวชี้วัดหมวดคุณภาพเห็นได้เฉพาะผู้รับผิดชอบข้อมูลและผู้บริหาร */
 export function rateVisible(role: RoleId, def: RateDef): boolean {
-  if (role === 'data') return true;
+  if (role === 'data' || role === 'exec') return true;
   return [...def.num, ...def.den].every((id) => {
     const metric = METRIC_MAP.get(id);
     return !metric || metric.category !== 'quality';

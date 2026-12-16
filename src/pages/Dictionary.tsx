@@ -3,12 +3,14 @@ import {
   DATA,
   METRIC_MAP,
   aggLabel,
+  canViewCategory,
+  canViewMetric,
   categoryLabel,
   nf,
 } from '../lib/model';
-import type { Agg } from '../lib/model';
+import type { Agg, RoleId } from '../lib/model';
 
-export default function Dictionary({ role }: { role: string }) {
+export default function Dictionary({ role }: { role: RoleId }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [agg, setAgg] = useState('all');
@@ -17,7 +19,7 @@ export default function Dictionary({ role }: { role: string }) {
   const metrics = useMemo(() => {
     const q = query.trim().toLowerCase();
     return DATA.metrics.filter((m) => {
-      if (role !== 'data' && m.category === 'quality') return false;
+      if (!canViewMetric(role, m)) return false;
       if (category !== 'all' && m.category !== category) return false;
       if (agg !== 'all' && m.agg !== agg) return false;
       if (status !== 'all' && m.status !== status) return false;
@@ -58,7 +60,7 @@ export default function Dictionary({ role }: { role: string }) {
             <select value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="all">ทุกหมวด</option>
               {Object.entries(DATA.categories)
-                .filter(([id]) => id !== 'quality' || role === 'data')
+                .filter(([id]) => canViewCategory(role, id))
                 .map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
           </label>

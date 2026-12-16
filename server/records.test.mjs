@@ -37,6 +37,13 @@ test('nurse does not see quality metrics in records', () => {
   assert.ok(res.body.records.every((r) => r.metric !== 'icu_ir'));
 });
 
+test('exec sees quality metrics in records', () => {
+  const db = setup();
+  const res = get(db, 'pilot-exec', '/api/records', 'unit=ICU&metric=icu_ir&limit=50');
+  assert.equal(res.status, 200);
+  assert.ok(res.body.records.length > 0);
+});
+
 test('informational conflict still shows seed value; web entry overrides', () => {
   const db = setup();
   const seedRow = get(db, 'pilot-data', '/api/records', 'unit=W4&metric=w4_patients&from=2026-09&to=2026-09');

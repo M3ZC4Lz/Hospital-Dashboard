@@ -125,6 +125,24 @@ test('รหัสผ่านผิดถูกบันทึก และล�
   assert.ok(audit.body.events.some((e) => e.action === 'auth.login_locked'));
 });
 
+test('ผู้รับผิดชอบข้อมูลปลดล็อกบัญชีที่ถูกล็อกได้ (หรือปลดอัตโนมัติเมื่อตั้งรหัสใหม่)', () => {
+  const db = setup();
+  for (let i = 0; i < 10; i += 1) {
+    signIn(db, 'pilot-nurse', 'wrong-password');
+  }
+  assert.equal(signIn(db, 'pilot-nurse', passwordFor('pilot-nurse')).status, 429);
+
+  const unlocked = call(db, {
+    method: 'PATCH',
+    path: '/api/users/pilot-nurse',
+    headers: authHeaders(db, 'pilot-data'),
+    body: { unlock: true },
+  });
+  assert.equal(unlocked.status, 200);
+  assert.equal(unlocked.body.user.lockedUntil, null);
+  assert.equal(signIn(db, 'pilot-nurse', passwordFor('pilot-nurse')).status, 200);
+});
+
 test('ออกจากระบบทุกเครื่องยกเลิกทุกเซสชันของบัญชี', () => {
   const db = setup();
   const first = signIn(db, 'pilot-nurse');
@@ -136,4 +154,39 @@ test('ออกจากระบบทุกเครื่องยกเล�
   assert.equal(out.status, 200);
   assert.equal(call(db, { path: '/api/session', headers: { cookie: cookie1 } }).status, 401);
   assert.equal(call(db, { path: '/api/session', headers: { cookie: cookie2 } }).status, 401);
+});
+
+test('ผู้ใช้เปลี่ยนรหัสผ่านตัวเองได้ และยกเลิกเซสชันเครื่องอื่น', () => {
+  const db = setup();
+  const s1 = signIn(db, 'pilot-nurse');
+  const s2 = signIn(db, 'pilot-nurse');
+  const c1 = String(s1.headers['set-cookie']).split(';')[0];
+  const c2 = String(s2.headers['set-cookie']).split(';')[0];
+
+  const wrong = call(db, {
+    method: 'POST',
+    path: '/api/account/password',
+    headers: { cookie: c1 },
+    body: { currentPassword: 'wrong-password', newPassword: 'new-nurse-pass-2569' },
+  });
+  assert.equal(wrong.status, 401);
+
+  const short = call(db, {
+    method: 'POST',
+    path: '/api/account/password',
+    headers: { cookie: c1 },
+    body: { currentPassword: passwordFor('pilot-nurse'), newPassword: 'short' },
+  });
+  assert.equal(short.status, 400);
+
+  const okRes = call(db, {
+    method: 'POST',
+    path: '/api/account/password',
+    headers: { cookie: c1 },
+    body: { currentPassword: passwordFor('pilot-nurse'), newPassword: 'new-nurse-pass-2569' },
+  });
+  assert.equal(okRes.status, 200);
+  assert.equal(call(db, { path: '/api/session', headers: { cookie: c1 } }).status, 200);
+  assert.equal(call(db, { path: '/api/session', headers: { cookie: c2 } }).status, 401);
+  assert.equal(signIn(db, 'pilot-nurse', 'new-nurse-pass-2569').status, 200);
 });

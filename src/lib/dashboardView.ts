@@ -1,15 +1,4 @@
-﻿import { DATA, METRIC_MAP, MONTHLY_2026, shiftPeriod, sumCells } from './model';
-
-export const FLOW = [
-  'ข้อมูลผู้ป่วย',
-  'ลงทะเบียน',
-  'คัดกรอง',
-  'พบแพทย์',
-  'การรักษา',
-  'เภสัช / ห้องแล็บ',
-  'จำหน่าย',
-  'ติดตามผล',
-];
+﻿import { ALL_PERIODS, DATA, METRIC_MAP, MONTHLY_2026, shiftPeriod, sumCells } from './model';
 
 export const EVENT_DEFS: { unit: string; metric: string; label: string }[] = [
   { unit: 'OPD2', metric: 'identity_error', label: 'ระบุตัวตนผิดพลาด' },
@@ -39,8 +28,8 @@ export function readDashboardView() {
   const p = new URLSearchParams(window.location.search);
   const rawFrom = p.get('from');
   const rawTo = p.get('to');
-  let from = rawFrom && MONTHLY_2026.includes(rawFrom) ? rawFrom : MONTHLY_2026[0];
-  let to = rawTo && MONTHLY_2026.includes(rawTo) ? rawTo : MONTHLY_2026[MONTHLY_2026.length - 1];
+  let from = rawFrom && ALL_PERIODS.includes(rawFrom) ? rawFrom : MONTHLY_2026[0];
+  let to = rawTo && ALL_PERIODS.includes(rawTo) ? rawTo : MONTHLY_2026[MONTHLY_2026.length - 1];
   if (from > to) [from, to] = [to, from];
   const metric = p.get('metric');
   const unit = p.get('unit');

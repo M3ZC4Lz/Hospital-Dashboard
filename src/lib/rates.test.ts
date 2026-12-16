@@ -228,10 +228,11 @@ describe('นิยามที่เพิ่งใส่ — ต้องม�
 });
 
 describe('สิทธิ์และอัตราครองเตียง', () => {
-  it('พยาบาลไม่เห็นอัตราที่อิงตัวชี้วัดหมวดคุณภาพ แต่ผู้รับผิดชอบข้อมูลเห็น', () => {
+  it('พยาบาลไม่เห็นอัตราที่อิงตัวชี้วัดหมวดคุณภาพ แต่ผู้บริหารและผู้รับผิดชอบข้อมูลเห็น', () => {
     const vap = RATE_DEFS.find((d) => d.id === 'icu_vap')!;
     const csection = RATE_DEFS.find((d) => d.id === 'ob_csection')!;
     expect(rateVisible('nurse', vap)).toBe(false);
+    expect(rateVisible('exec', vap)).toBe(true);
     expect(rateVisible('data', vap)).toBe(true);
     expect(rateVisible('nurse', csection)).toBe(true);
   });

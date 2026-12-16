@@ -32,6 +32,12 @@ export function buildEntryPayload(draft: EntryDraft): { metric: string; value: n
   });
 }
 
+export function findEmptyOkMetrics(draft: EntryDraft): string[] {
+  return Object.entries(draft)
+    .filter(([, item]) => item.flag === 'ok' && item.value.trim() === '')
+    .map(([metric]) => metric);
+}
+
 export function entryProgress(metricIds: string[], values: EntryValue[]): { filled: number; total: number; missing: string[] } {
   const map = new Map(values.map((v) => [v.metric, v]));
   const missing = metricIds.filter((id) => {

@@ -137,7 +137,11 @@ export function deleteSession(db, token) {
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
 }
 
-export function deleteSessionsFor(db, user) {
+export function deleteSessionsFor(db, user, keepToken = null) {
+  if (keepToken) {
+    db.prepare('DELETE FROM sessions WHERE user = ? AND token_hash <> ?').run(user, hashToken(keepToken));
+    return;
+  }
   db.prepare('DELETE FROM sessions WHERE user = ?').run(user);
 }
 

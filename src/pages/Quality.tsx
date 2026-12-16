@@ -111,9 +111,18 @@ function DecisionForm({
               <button
                 type="button"
                 className="btn small"
-                onClick={() => {
-                  decide(itemKey, null);
-                  onClose();
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true);
+                  setError(null);
+                  try {
+                    await decide(itemKey, null);
+                    onClose();
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : 'ล้างผลการยืนยันไม่สำเร็จ');
+                  } finally {
+                    setSaving(false);
+                  }
                 }}
               >
                 ล้างผลการยืนยัน

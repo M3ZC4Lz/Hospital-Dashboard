@@ -45,6 +45,10 @@ function sendJson(res, out) {
     ...(out.headers ?? {}),
   };
   res.writeHead(out.status, headers);
+  if (out.status === 304) {
+    res.end();
+    return;
+  }
   res.end(JSON.stringify(out.body));
 }
 
@@ -87,12 +91,24 @@ const server = createServer((req, res) => {
     return;
   }
 
-  let raw = '';
+  const chunks = [];
+  let totalBytes = 0;
+  let tooLarge = false;
   req.on('data', (chunk) => {
-    raw += chunk;
-    if (raw.length > 1_000_000) req.destroy();
+    totalBytes += chunk.length;
+    if (totalBytes > 1_000_000) {
+      if (!tooLarge) {
+        tooLarge = true;
+        sendJson(res, { status: 413, body: { error: 'ข้อมูลมีขนาดใหญ่เกินกำหนด' } });
+      }
+      req.destroy();
+      return;
+    }
+    chunks.push(chunk);
   });
   req.on('end', () => {
+    if (tooLarge) return;
+    const raw = Buffer.concat(chunks).toString('utf8');
     let body;
     try {
       body = raw ? JSON.parse(raw) : undefined;

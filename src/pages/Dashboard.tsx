@@ -8,12 +8,14 @@ import type { DataQuery } from '../lib/tableQuery';
 import type { IconName } from '../components/Icons';
 import { QUALITY, blockingUnresolved, relatedUnresolved, useConflictRegistry } from '../lib/conflicts';
 import {
+  ALL_PERIODS,
   DATA,
   META,
   METRIC_MAP,
   MONTHLY_2026,
   ROLES,
   aggregateDisplay,
+  canViewCategory,
   canViewMetric,
   categoryLabel,
   cell,
@@ -46,6 +48,7 @@ import { IpdPanel } from '../components/IpdPanel';
 import { YoyPanel } from '../components/YoyPanel';
 import { KpiPanel } from '../components/KpiPanel';
 import { DEPT_UNITS, EVENT_DEFS, deltaFor, readDashboardView } from '../lib/dashboardView';
+import { calendarYearRange, fiscalYearRange, thaiFiscalYearOf } from '../lib/fiscalYear';
 import { BedOccupancyPanel, RateGroupPanel, SeasonalityPanel } from '../components/AnalysisPanels';
 import { SmallMultiplesPanel } from '../components/SmallMultiplesPanel';
 import { WaterfallPanel } from '../components/WaterfallPanel';
@@ -307,17 +310,21 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       unitId: 'ER',
       note: latestNote,
     },
-    {
-      id: 'revisit',
-      icon: 'chart',
-      tone: 'blue',
-      label: 'Revisit 24 ชม. (OPD 2)',
-      value: revisitRate === null ? '—' : nf(revisitRate, 2),
-      unit: '%',
-      metricId: 'revisit_24h',
-      unitId: 'OPD2',
-      note: latestNote,
-    },
+    ...(canViewMetric(role, METRIC_MAP.get('revisit_24h')!)
+      ? [
+          {
+            id: 'revisit',
+            icon: 'chart' as IconName,
+            tone: 'blue' as Tone,
+            label: 'Revisit 24 ชม. (OPD 2)',
+            value: revisitRate === null ? '—' : nf(revisitRate, 2),
+            unit: '%',
+            metricId: 'revisit_24h',
+            unitId: 'OPD2',
+            note: latestNote,
+          },
+        ]
+      : []),
   ];
 
   const selectedUnitId = unitFilter.length === 1 ? unitFilter[0] : null;
@@ -414,7 +421,13 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
     { id: 'W5', label: 'W.5', metric: 'new_admit', admit: sum(['W5'], 'new_admit').total, discharge: sum(['W5'], 'discharge') },
     { id: 'W6', label: 'W.6', metric: 'new_admit', admit: sum(['W6'], 'new_admit').total, discharge: sum(['W6'], 'discharge') },
     { id: 'NS', label: 'NS', metric: 'new_admit', admit: sum(['NS'], 'new_admit').total, discharge: sum(['NS'], 'discharge') },
-    { id: 'ICU', label: 'ICU', metric: 'icu_patients_total', admit: sum(['ICU'], 'icu_patients_total').total, discharge: sum(['ICU'], 'icu_discharge') },
+    {
+      id: 'ICU',
+      label: 'ICU',
+      metric: 'icu_patients_total',
+      admit: periods.length > 1 ? null : sum(['ICU'], 'icu_patients_total').total,
+      discharge: sum(['ICU'], 'icu_discharge'),
+    },
   ].map((w) => ({ ...w, discharge: w.discharge.present ? w.discharge.total : null }));
 
   const bedStackDefs = [
@@ -464,7 +477,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       unit: 'W.4',
       unitId: 'W4',
       metric: 'w4_patients',
-      admissions: sum(['W4'], 'w4_patients').total,
+      admissions: periods.length > 1 ? null : sum(['W4'], 'w4_patients').total,
       discharges: null as number | null,
       bedDays: sum(['W4'], 'ward_bed_days').total,
       status: 'ไม่มีข้อมูลจำหน่าย',
@@ -504,7 +517,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       unit: 'ICU',
       unitId: 'ICU',
       metric: 'icu_patients_total',
-      admissions: sum(['ICU'], 'icu_patients_total').total,
+      admissions: periods.length > 1 ? null : sum(['ICU'], 'icu_patients_total').total,
       discharges: sum(['ICU'], 'icu_discharge').total,
       bedDays: icuBedDays.total,
       status: icuMissing ? 'ข้อมูลไม่ครบ' : 'ปกติ',
@@ -774,15 +787,53 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
                   <label className="field">
                     <span>ตั้งแต่</span>
                     <select value={from} onChange={(e) => { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value); }}>
-                      {MONTHLY_2026.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
+                      {ALL_PERIODS.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
                     </select>
                   </label>
                   <label className="field">
                     <span>ถึง</span>
                     <select value={to} onChange={(e) => { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value); }}>
-                      {MONTHLY_2026.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
+                      {ALL_PERIODS.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
                     </select>
                   </label>
+                  <div className="chips" aria-label="ช่วงเวลาด่วน">
+                    {(() => {
+                      const latestBe = Number(META.coverageEnd.slice(0, 4)) + 543;
+                      const fy = thaiFiscalYearOf(META.coverageEnd);
+                      const fyRange = fiscalYearRange(fy, ALL_PERIODS);
+                      const calRange = calendarYearRange(latestBe, ALL_PERIODS);
+                      return (
+                        <>
+                          {calRange ? (
+                            <button
+                              type="button"
+                              className="chip"
+                              onClick={() => {
+                                setFrom(calRange.from);
+                                setTo(calRange.to);
+                                setRangeOpen(false);
+                              }}
+                            >
+                              ปี {latestBe}
+                            </button>
+                          ) : null}
+                          {fyRange ? (
+                            <button
+                              type="button"
+                              className="chip"
+                              onClick={() => {
+                                setFrom(fyRange.from);
+                                setTo(fyRange.to);
+                                setRangeOpen(false);
+                              }}
+                            >
+                              ปีงบฯ {fy}
+                            </button>
+                          ) : null}
+                        </>
+                      );
+                    })()}
+                  </div>
                 </div>
               ) : null}
             </div>
@@ -800,7 +851,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
               >
                 <option value="all">ทุกหมวด</option>
                 {Object.entries(DATA.categories)
-                  .filter(([id]) => id !== 'quality' || role === 'data')
+                  .filter(([id]) => canViewCategory(role, id))
                   .map(([id, label]) => <option key={id} value={id}>{label}</option>)}
               </select>
             </label>

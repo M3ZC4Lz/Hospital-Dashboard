@@ -198,3 +198,48 @@ test('ยกเลิกงานที่มอบหมายแล้วห�
   assert.equal(removed.status, 200);
   assert.equal(get(db, 'pilot-data', '/api/dataset').body.tasks[key], undefined);
 });
+
+test('/api/dataset อัปเดต coverageEnd และ monthsCovered ตามปีล่าสุด ไม่ hardcode 2026', () => {
+  const db = setup();
+  db.prepare(
+    "INSERT INTO cells (period, unit, metric, value, status, source_idx, origin, flag, version) VALUES ('2027-01', 'W5', 'new_admit', 50, 'ok', 0, 'web', 'ok', 1)",
+  ).run();
+  const res = get(db, 'pilot-data', '/api/dataset');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.meta.coverageEnd, '2027-01');
+  assert.equal(res.body.meta.monthsCovered, 1);
+});
+
+test('/api/workbook ต้องล็อกอินก่อน และคืนสำเนาชีต Excel ได้', () => {
+  const db = setup();
+  const unauth = handle(db, {
+    method: 'GET',
+    path: '/api/workbook',
+    query: new URLSearchParams(),
+    headers: {},
+    body: undefined,
+  });
+  assert.equal(unauth.status, 401);
+
+  const okRes = get(db, 'pilot-nurse', '/api/workbook');
+  assert.equal(okRes.status, 200);
+  assert.ok(Array.isArray(okRes.body.sheets));
+  assert.ok(okRes.body.sheets.length > 0);
+});
+
+test('/api/dataset รองรับ ETag และคืน 304 เมื่อข้อมูลยังไม่เปลี่ยน', () => {
+  const db = setup();
+  const first = get(db, 'pilot-data', '/api/dataset');
+  assert.equal(first.status, 200);
+  const etag = first.headers?.etag;
+  assert.ok(etag);
+
+  const notModified = handle(db, {
+    method: 'GET',
+    path: '/api/dataset',
+    query: new URLSearchParams(),
+    headers: { ...as(db, 'pilot-data'), 'if-none-match': etag },
+    body: undefined,
+  });
+  assert.equal(notModified.status, 304);
+});

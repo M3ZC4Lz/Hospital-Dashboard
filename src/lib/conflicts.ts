@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from './api';
-import realQuality from '../data/quality.json';
-import sampleQuality from '../data/sample/quality.json';
 import { IS_SAMPLE_DATA, setPendingCells } from './model';
 
 export type DecisionStatus = 'primary' | 'reference' | 'excluded';
@@ -40,7 +38,10 @@ export interface QualityData {
   unparsed: { sheet: string; row: number; value: string }[];
 }
 
-const qualityJson = IS_SAMPLE_DATA ? sampleQuality : realQuality;
+// โหลดข้อมูลคุณภาพสำรองด้วย dynamic import เพื่อไม่ให้ติดไปใน main bundle
+const qualityJson = IS_SAMPLE_DATA
+  ? (await import('../data/sample/quality.json')).default
+  : (await import('../data/quality.json')).default;
 
 export const QUALITY = qualityJson as unknown as QualityData;
 
