@@ -129,7 +129,7 @@ test('แดชบอร์ดมุมมองเจาะลึกแสด�
 
   const dumbbell = page.locator('.dumbbell');
   await expect(dumbbell).toBeVisible();
-  await expect(dumbbell.locator('[role="button"]')).toHaveCount(10);
+  await expect(dumbbell.locator('[role="button"]')).toHaveCount(20);
 
   const waterfall = page.locator('.waterfall');
   await expect(waterfall).toBeVisible();
@@ -243,4 +243,93 @@ test('หน้าหลักไม่มี accessibility violation ระด�
   await page.goto('/?page=report');
   await expect(page.getByRole('heading', { name: 'รายงานสรุปฝ่ายการพยาบาล' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'พิมพ์ / บันทึก PDF' })).toBeVisible();
+});
+
+test('คลิกส่วนกราฟในแดชบอร์ดเปิดตารางอ้างอิงตรงจุดพร้อมไฮไลท์ชีต Excel', async ({ page }) => {
+  await login(page, 'pilot-data');
+  await page.goto('/?page=dashboard&view=deep&from=2026-01&to=2026-10');
+  await page.waitForLoadState('networkidle');
+
+  const bedPanel = page.locator('section.panel').filter({ hasText: 'องค์ประกอบวันนอนรายเดือน' });
+  await bedPanel.locator('.stacked [role="button"][aria-label*="ICU"]').first().click();
+  await expect(page.locator('.data-subtitle')).toContainText('ICU');
+  await expect(page.locator('.sheet-cell-target')).toHaveCount(1);
+  await page.locator('.modal-head .icon-btn').click();
+
+  const admissionPanel = page.locator('section.panel').filter({ hasText: 'เปรียบเทียบรับใหม่กับจำหน่ายรายหอผู้ป่วย' });
+  await admissionPanel.locator('.grouped [role="button"][aria-label*="W.6"][aria-label*="จำหน่าย"]').first().click();
+  await expect(page.locator('.modal')).toBeVisible();
+  await expect(page.locator('.data-subtitle')).toContainText('จำหน่าย');
+  await expect(page.locator('.sheet-table tr.sheet-row-highlight')).toContainText('ผู้ป่วยจำหน่าย');
+  await expect(page.locator('.sheet-cell-target')).toHaveCount(1);
+  await page.locator('.modal-head .icon-btn').click();
+
+  const waterfall = page.locator('.waterfall [role="button"][aria-label^="W.5:"]').first();
+  await waterfall.click();
+  await expect(page.locator('.data-subtitle')).toContainText('W.5');
+  await expect(page.locator('.sheet-cell-target').first()).toBeVisible();
+  await page.locator('.modal-head .icon-btn').click();
+
+  const ipdPanel = page.locator('section.panel').filter({ hasText: 'ผู้ป่วยในและการใช้เตียง' });
+  await ipdPanel.locator('.donut-slice').first().click();
+  await expect(page.locator('.modal')).toBeVisible();
+  await expect(page.locator('.sheet-cell-target').first()).toBeVisible();
+  await page.locator('.modal-head .icon-btn').click();
+
+  await page.goto('/?page=dashboard&view=ops&from=2026-01&to=2026-10');
+  await page.waitForLoadState('networkidle');
+  const opdPanel = page.locator('section.panel').filter({ hasText: 'ผู้ป่วยนอกและอัตราสำคัญ' });
+  await opdPanel.locator('.bar-row').filter({ hasText: 'อายุรกรรมทางเดินอาหาร' }).click();
+  await expect(page.locator('.sheet-cell-target')).toHaveCount(1);
+  await page.locator('.modal-head .icon-btn').click();
+  await expect(opdPanel.locator('.bar-row.selected')).toHaveCount(1);
+
+  await page.locator('.tile').filter({ hasText: 'รับใหม่ในหอผู้ป่วย' }).click();
+  const switcher = page.locator('.data-unit-switcher');
+  await expect(switcher.getByRole('button')).toHaveCount(3);
+  await switcher.getByRole('button', { name: 'W.6', exact: true }).click();
+  await expect(page.locator('.data-subtitle')).toContainText('W.6');
+});
+
+test('คลิกองค์ประกอบกราฟใน Builder เปิดตารางอ้างอิงตรงชิ้นและไฮไลท์', async ({ page }) => {
+  await login(page, 'pilot-data');
+  await page.goto('/?page=builder');
+  await page.waitForLoadState('networkidle');
+
+  const addWidget = async (kindValue: string, y: number, metricId?: string) => {
+    await page.locator('label.field').filter({ hasText: 'ประเภทองค์ประกอบ' }).locator('select').selectOption(kindValue);
+    if (kindValue === 'multiline' && metricId) {
+      await page.locator('label.field').filter({ hasText: 'ตัวชี้วัด (เลือกหลายรายการ)' }).locator('select').selectOption([metricId]);
+    } else if (metricId) {
+      await page.locator('label.field').filter({ hasText: 'ตัวชี้วัด' }).locator('select').selectOption(metricId);
+    }
+    await page.getByLabel('Y (%)').fill(String(y));
+    await page.getByRole('button', { name: 'เพิ่มลงแดชบอร์ด' }).click();
+  };
+
+  await addWidget('stacked', 42);
+  const stackedWidget = page.locator('.builder-widget').filter({ has: page.locator('.stacked') }).last();
+  await stackedWidget.locator('.stacked [role="button"][aria-label*="ICU"]').first().click();
+  await expect(page.locator('.data-subtitle')).toContainText('ICU');
+  await expect(page.locator('.sheet-cell-target')).toHaveCount(1);
+  await page.locator('.modal-head .icon-btn').click();
+
+  await addWidget('grouped', 58);
+  const groupedWidget = page.locator('.builder-widget').filter({ has: page.locator('.grouped') }).last();
+  await groupedWidget.locator('.grouped [role="button"][aria-label*="พ.ศ. 2568"]').first().click();
+  await expect(page).toHaveURL(/tperiod=2025-/);
+  await expect(page.locator('.modal')).toBeVisible();
+  await page.locator('.modal-head .icon-btn').click();
+
+  await addWidget('multiline', 74, 'new_admit');
+  const multiWidget = page.locator('.builder-widget').filter({ has: page.locator('.trend') }).last();
+  await multiWidget.locator('.trend [role="button"]').last().dispatchEvent('click');
+  await expect(page.locator('.modal')).toBeVisible();
+  await page.locator('.modal-head .icon-btn').click();
+
+  await addWidget('donut', 88, 'new_admit');
+  const donutWidget = page.locator('.builder-widget').filter({ has: page.locator('.donut-slice') }).last();
+  await donutWidget.locator('.donut-slice').first().dispatchEvent('click');
+  await expect(page.locator('.modal')).toBeVisible();
+  await expect(donutWidget.locator('.donut-row.selected')).toHaveCount(1);
 });
