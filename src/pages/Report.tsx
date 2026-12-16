@@ -12,6 +12,7 @@ import {
 } from '../lib/model';
 import { computeReportRows } from '../lib/reportRows';
 import { fiscalYearRange, thaiFiscalYearOf } from '../lib/fiscalYear';
+import { BenchmarkNotice } from '../components/BenchmarkNotice';
 
 export default function Report() {
   const [period, setPeriod] = useState(META.coverageEnd);
@@ -64,6 +65,8 @@ export default function Report() {
           </button>
         </div>
       </div>
+
+      <BenchmarkNotice />
 
       <section className="card">
         <div className="card-head">

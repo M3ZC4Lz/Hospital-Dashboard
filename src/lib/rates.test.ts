@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RATE_DEFS, computeRate, occupancyRows, priorityOf, rateVisible, sortRateRows } from './rates';
+import { RATE_DEFS, computeRate, occupancyRows, priorityOf, rateVisible, sortRateRows, unconfirmedBenchmarks } from './rates';
+import { IS_SAMPLE_DATA } from './model';
 import type { CellReader, RateDef } from './rates';
 
 const base: RateDef = {
@@ -237,13 +238,25 @@ describe('สิทธิ์และอัตราครองเตียง'
     expect(rateVisible('nurse', csection)).toBe(true);
   });
 
-  it('ยังไม่มีจำนวนเตียง → อัตราครองเตียงเป็น null ทุกหอ', () => {
+  it('คำนวณอัตราครองเตียงจากจำนวนเตียงใน benchmarks.json', () => {
     const read = reader({
       'W5|ward_bed_days|2026-01': 300,
       'ICU|icu_bed_days|2026-01': 20,
     });
     const rows = occupancyRows(['2026-01'], read);
-    expect(rows.every((r) => r.value === null)).toBe(true);
-    expect(rows.find((r) => r.unit === 'W5')?.bedDays).toBe(300);
+    const w5 = rows.find((r) => r.unit === 'W5')!;
+    expect(w5.bedDays).toBe(300);
+    expect(w5.beds).toBeGreaterThan(0);
+    expect(w5.value).toBeCloseTo((300 / (w5.beds! * 31)) * 100, 4);
+    expect(rows.find((r) => r.unit === 'W6')?.value).toBeNull();
+  });
+
+  it('แจ้งค่าอ้างอิงที่ยังไม่ยืนยันจากฝ่ายการพยาบาล', () => {
+    const status = unconfirmedBenchmarks();
+    if (!IS_SAMPLE_DATA) {
+      expect(status.beds).toContain('W5');
+      expect(status.targets).toContain('icu_vap');
+      expect(status.fromSample).toBe(true);
+    }
   });
 });

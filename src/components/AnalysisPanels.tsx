@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AltTable, ChartTableSwitch, Heatmap } from './Charts';
 import { PanelHead } from './PanelHead';
+import { BenchmarkNotice } from './BenchmarkNotice';
 import { TH_MONTHS_SHORT, cell, nf } from '../lib/model';
 import type { RoleId } from '../lib/model';
 import {
@@ -171,6 +172,7 @@ export function RateGroupPanel({
         th={RATE_GROUP_LABEL[group]}
         right={<span className="panel-chip">{chip ?? 'ช่วงที่เลือก'}</span>}
       />
+      <BenchmarkNotice />
       <RateList rows={rows} />
       <p className="caption">
         อัตรา = ตัวตั้ง ÷ ตัวหาร · “—” คือคำนวณไม่ได้ ไม่ใช่ศูนย์ · ขีดดำ = เกณฑ์เป้าหมาย
@@ -196,6 +198,7 @@ export function BedOccupancyPanel({
         th="อัตราครองเตียงรายหอผู้ป่วย"
         right={<span className="panel-chip">{missing.length ? 'ยังขาดจำนวนเตียง' : 'เทียบกับเตียงที่เปิดใช้'}</span>}
       />
+      <BenchmarkNotice />
       {known.length ? (
         <div className="occupancy-list" role="list">
           {known.map((row) => (

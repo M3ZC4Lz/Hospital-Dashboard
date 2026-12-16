@@ -244,13 +244,59 @@ export const RATE_DEFS: RateDef[] = IS_SAMPLE_DATA
     }))
   : REAL_RATE_DEFS;
 
-const BENCH = IS_SAMPLE_DATA ? sampleBench : bench;
-const TARGETS = (BENCH.targets ?? {}) as Record<string, number>;
-export const BEDS = (BENCH.beds ?? {}) as Record<string, number>;
+type BenchEntry = number | { value: number; source?: string; confirmed?: boolean };
+interface BenchFile {
+  meta?: { source?: string; confirmed?: boolean; note?: string };
+  targets?: Record<string, BenchEntry>;
+  beds?: Record<string, BenchEntry>;
+}
+
+const BENCH = (IS_SAMPLE_DATA ? sampleBench : bench) as BenchFile;
+
+function benchValue(entry: BenchEntry | undefined): number | null {
+  if (typeof entry === 'number') return Number.isFinite(entry) ? entry : null;
+  if (entry && typeof entry.value === 'number' && Number.isFinite(entry.value)) return entry.value;
+  return null;
+}
+
+function benchConfirmed(entry: BenchEntry | undefined): boolean {
+  if (typeof entry === 'number') return true;
+  if (!entry) return false;
+  // ค่าแบบตัวเลขล้วนในชุดตัวอย่างถือว่าเป็นค่าที่ตั้งไว้สำหรับทดสอบ
+  return entry.confirmed === true;
+}
+
+export const BEDS: Record<string, number> = Object.fromEntries(
+  Object.entries(BENCH.beds ?? {})
+    .map(([unit, entry]) => [unit, benchValue(entry)] as const)
+    .filter(([, v]) => v !== null),
+) as Record<string, number>;
+
+// ในชุดข้อมูลทดสอบ ค่าเป้าหมายจาก sample/benchmarks.json ใช้ได้ทันที
+const SAMPLE_MODE = IS_SAMPLE_DATA;
 
 export function targetFor(rateId: string): number | null {
-  const value = TARGETS[rateId];
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  return benchValue(BENCH.targets?.[rateId]);
+}
+
+export function targetSource(rateId: string): string | null {
+  const entry = BENCH.targets?.[rateId];
+  if (entry && typeof entry === 'object') return entry.source ?? null;
+  return entry === undefined ? null : 'sample';
+}
+
+export function bedSource(unit: string): string | null {
+  const entry = BENCH.beds?.[unit];
+  if (entry && typeof entry === 'object') return entry.source ?? null;
+  return entry === undefined ? null : 'sample';
+}
+
+/** รายการค่าเตียง/เป้าหมายที่ยังไม่ได้รับการยืนยันจากฝ่ายการพยาบาล */
+export function unconfirmedBenchmarks(): { beds: string[]; targets: string[]; fromSample: boolean } {
+  if (SAMPLE_MODE) return { beds: [], targets: [], fromSample: true };
+  const beds = Object.keys(BENCH.beds ?? {}).filter((unit) => !benchConfirmed(BENCH.beds?.[unit]));
+  const targets = Object.keys(BENCH.targets ?? {}).filter((id) => !benchConfirmed(BENCH.targets?.[id]));
+  return { beds, targets, fromSample: BENCH.meta?.source === 'sample' };
 }
 
 /** อ่านค่าหนึ่งช่อง (หน่วย, ตัวชี้วัด, งวด) — แยกออกมาเพื่อให้เทสต์ฉีดข้อมูลจำลองได้ */

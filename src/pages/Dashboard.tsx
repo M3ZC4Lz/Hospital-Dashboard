@@ -45,6 +45,7 @@ import { AlertPanel } from '../components/AlertPanel';
 import { AdmissionPanel, BedCompositionPanel, GaugePanel, HeatmapPanel } from '../components/WardCompareBedPanels';
 import { OpdPanel } from '../components/OpdPanel';
 import { IpdPanel } from '../components/IpdPanel';
+import { BenchmarkNotice } from '../components/BenchmarkNotice';
 import { YoyPanel } from '../components/YoyPanel';
 import { KpiPanel } from '../components/KpiPanel';
 import { DEPT_UNITS, EVENT_DEFS, deltaFor, readDashboardView } from '../lib/dashboardView';
@@ -763,6 +764,8 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         <span>{metric.name} · {periodLabel(from)}–{periodLabel(to)} · {unit.name}</span>
         <span>{META.dataVersion} · นำเข้า {dateLabel(META.importedAt)} · ผู้ใช้ {roleLabel} · พิมพ์เมื่อ {nowLabel()}</span>
       </div>
+
+      <BenchmarkNotice />
 
       <div className="dash-toolbar no-print">
         <div className="dash-toolbar-row">
