@@ -1310,7 +1310,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           role={role}
           chip="ICU · ต่อวันอุปกรณ์"
           selectedId={dashHighlight?.panel === 'rate-icu' ? dashHighlight.key : null}
-          onOpen={(metricId, unitId, unitIds) => openRef('rate-icu', metricId, { unitId, metricId, period: last, periods, unitIds })}
+          onOpen={(metricId, unitId, unitIds, defId) => openRef('rate-icu', defId, { unitId, metricId, period: last, periods, unitIds })}
         />
         </Part>
 
@@ -1322,7 +1322,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           width="w5"
           chip="ต่อผู้ป่วยจำหน่าย"
           selectedId={dashHighlight?.panel === 'rate-ipd' ? dashHighlight.key : null}
-          onOpen={(metricId, unitId, unitIds) => openRef('rate-ipd', metricId, { unitId, metricId, period: last, periods, unitIds })}
+          onOpen={(metricId, unitId, unitIds, defId) => openRef('rate-ipd', defId, { unitId, metricId, period: last, periods, unitIds })}
         />
         </Part>
 
@@ -1334,7 +1334,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           width="w6"
           chip="ห้องคลอด LR"
           selectedId={dashHighlight?.panel === 'rate-ob' ? dashHighlight.key : null}
-          onOpen={(metricId, unitId, unitIds) => openRef('rate-ob', metricId, { unitId, metricId, period: last, periods, unitIds })}
+          onOpen={(metricId, unitId, unitIds, defId) => openRef('rate-ob', defId, { unitId, metricId, period: last, periods, unitIds })}
         />
         </Part>
 

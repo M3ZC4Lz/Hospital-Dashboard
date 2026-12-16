@@ -126,6 +126,11 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
     widgetsRef.current = widgets;
   }, [widgets]);
   const [source, setSource] = useState<SourceTarget | null>(readTableQuery);
+  const [activeFocus, setActiveFocus] = useState<{ widgetId: string; key: string } | null>(null);
+
+  useEffect(() => {
+    setActiveFocus(null);
+  }, [activePageId]);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [toast, setToast] = useState('');
@@ -450,6 +455,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
     setWidgets((prev) => prev.filter((w) => w.id !== id));
     if (editingId === id) setEditingId(null);
     if (selectedId === id) setSelectedId(null);
+    setActiveFocus((prev) => (prev?.widgetId === id ? null : prev));
   };
 
   const moveLayer = (id: string, dir: -1 | 1) => {
@@ -492,6 +498,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
       return next;
     });
     setSelectedId(id);
+    setActiveFocus(null);
   };
 
   const paintSelected = (value: string) => {
@@ -1431,7 +1438,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
                           </div>
                           <div className="widget-tools">
                             {w.kind === 'kpi' || w.kind === 'trend' || w.kind === 'table' || w.kind === 'grouped' ? (
-                              <button type="button" className="icon-btn" title="เปิดตารางข้อมูล" onClick={() => setSource({ unitId: w.unitId, metricId: w.metricId, period: w.to })} aria-label="เปิดตารางข้อมูล">
+                              <button type="button" className="icon-btn" title="เปิดตารางข้อมูล" onClick={() => { setActiveFocus(null); setSource({ unitId: w.unitId, metricId: w.metricId, period: w.to }); }} aria-label="เปิดตารางข้อมูล">
                                 <Icon name="file" size={15} />
                               </button>
                             ) : null}
@@ -1453,7 +1460,17 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
                           ) : locked ? (
                             <div className="lock-inline"><Icon name="shield" size={16} /> ต้องมีสิทธิ์ผู้รับผิดชอบข้อมูลเพื่อดูตัวชี้วัดนี้</div>
                           ) : meta ? (
-                            <WidgetBody widget={w} metric={meta} threshold={threshold} role={role} onOpen={setSource} />
+                            <WidgetBody
+                              widget={w}
+                              metric={meta}
+                              threshold={threshold}
+                              role={role}
+                              selectedKey={activeFocus?.widgetId === w.id ? activeFocus.key : null}
+                              onOpen={(target, key) => {
+                                setSource(target);
+                                setActiveFocus(key ? { widgetId: w.id, key } : null);
+                              }}
+                            />
                           ) : (
                             <div className="lock-inline">ไม่พบตัวชี้วัดนี้ในชุดข้อมูลปัจจุบัน</div>
                           )}

@@ -23,18 +23,29 @@ import type { Metric, RoleId, Status } from '../../lib/model';
 import { GRAY_SERIES } from './presets';
 import type { SourceTarget, Widget } from './presets';
 
+function parsePointKey(key: string | null | undefined): { si: number; period: string } | null {
+  if (!key) return null;
+  if (key.includes(':')) {
+    const idx = key.indexOf(':');
+    return { si: Number(key.slice(0, idx)), period: key.slice(idx + 1) };
+  }
+  return { si: 0, period: key };
+}
+
 export function WidgetBody({
   widget,
   metric,
   threshold,
   role,
+  selectedKey,
   onOpen,
 }: {
   widget: Widget;
   metric: Metric;
   threshold: number;
   role: RoleId;
-  onOpen: (t: SourceTarget) => void;
+  selectedKey?: string | null;
+  onOpen: (t: SourceTarget, focusKey?: string) => void;
 }) {
   const unit = DATA.units.find((u) => u.id === widget.unitId) ?? DATA.units[0];
 
@@ -47,7 +58,12 @@ export function WidgetBody({
     const prevValue = prev ? prev[3] : null;
     const pct = value !== null && prevValue ? ((value - prevValue) / prevValue) * 100 : null;
     return (
-      <button type="button" className="widget-kpi" onClick={() => onOpen({ unitId: widget.unitId, metricId: metric.id, period: widget.to })}>
+      <button
+        type="button"
+        className={`widget-kpi${selectedKey === 'kpi' ? ' selected' : ''}`}
+        aria-pressed={selectedKey === 'kpi'}
+        onClick={() => onOpen({ unitId: widget.unitId, metricId: metric.id, period: widget.to }, 'kpi')}
+      >
         <span className="wk-value">
           {shown.text}
           <em>{metric.unit}</em>
@@ -88,6 +104,7 @@ export function WidgetBody({
         });
       }
     }
+    const point = parsePointKey(selectedKey);
     return (
       <>
         <div className="chart-legend">
@@ -106,7 +123,11 @@ export function WidgetBody({
           <TrendChart
             series={series}
             periods={periods}
-            onSelect={(p) => onOpen({ unitId: widget.unitId, metricId: metric.id, period: p })}
+            selected={point ? { period: point.period, seriesIndex: point.si } : null}
+            onSelectPoint={(p, si) => {
+              const period = si === 1 ? shiftPeriod(p, -12) : p;
+              onOpen({ unitId: widget.unitId, metricId: metric.id, period }, `${si}:${p}`);
+            }}
             formatValue={(v) => nf(v)}
             label={`${metric.name} · ${unit.short}`}
           />
@@ -130,7 +151,8 @@ export function WidgetBody({
         <div className="widget-bars">
           <BarChart
             items={items}
-            onSelect={(id) => onOpen({ unitId: id, metricId: metric.id, period: widget.to })}
+            selected={selectedKey}
+            onSelect={(id) => onOpen({ unitId: id, metricId: metric.id, period: widget.to }, id)}
             formatValue={(v) => nf(v)}
             label={`${metric.name} แยกหน่วยงาน`}
           />
@@ -148,6 +170,7 @@ export function WidgetBody({
     if (widget.compare && !previous.some((v) => v !== null)) {
       return <div className="lock-inline">ไม่มีข้อมูลปีก่อนสำหรับตัวชี้วัดนี้</div>;
     }
+    const point = parsePointKey(selectedKey);
     return (
       <>
         <div className="widget-chart">
@@ -168,12 +191,16 @@ export function WidgetBody({
                   }]
                 : []),
             ]}
-            onSelect={(p) => onOpen({ unitId: widget.unitId, metricId: metric.id, period: p })}
+            selected={point ? { category: point.period, seriesIndex: point.si } : null}
+            onSelectBar={(p, si) => {
+              const period = si === 1 ? shiftPeriod(p, -12) : p;
+              onOpen({ unitId: widget.unitId, metricId: metric.id, period }, `${si}:${p}`);
+            }}
             formatValue={(v) => nf(v)}
             label={`เปรียบเทียบ ${metric.name} กับปีก่อน`}
           />
         </div>
-        <p className="caption">คลิกเดือนเพื่อเปิดตาราง</p>
+        <p className="caption">คลิกแท่งเพื่อเปิดตารางของเดือนและปีนั้น</p>
       </>
     );
   }
@@ -187,6 +214,7 @@ export function WidgetBody({
       { label: 'ICU', color: GRAY_SERIES[3], unit: 'ICU', metric: 'icu_bed_days' },
       { label: 'W.4', color: GRAY_SERIES[4], unit: 'W4', metric: 'ward_bed_days' },
     ];
+    const point = parsePointKey(selectedKey);
     return (
       <>
         <div className="widget-chart">
@@ -198,12 +226,17 @@ export function WidgetBody({
               color: s.color,
               points: periods.map((p) => cell(s.unit, s.metric, p)?.[3] ?? null),
             }))}
-            onSelect={(p) => onOpen({ unitId: 'W5', metricId: 'ward_bed_days', period: p })}
+            selected={point ? { category: point.period, seriesIndex: point.si } : null}
+            onSelectSegment={(p, si) => {
+              const def = defs[si];
+              if (!def) return;
+              onOpen({ unitId: def.unit, metricId: def.metric, period: p }, `${si}:${p}`);
+            }}
             formatValue={(v) => nf(v)}
             label="วันนอนรายเดือนแยกตามหอผู้ป่วย"
           />
         </div>
-        <p className="caption">คลิกเดือนเพื่อเปิดตาราง W.5</p>
+        <p className="caption">คลิกส่วนสีเพื่อเปิดตารางของหอผู้ป่วยและเดือนนั้น</p>
       </>
     );
   }
@@ -217,6 +250,10 @@ export function WidgetBody({
       { id: 'ICU', label: 'ICU', metric: 'icu_bed_days' },
       { id: 'W4', label: 'W.4', metric: 'ward_bed_days' },
     ];
+    const selected =
+      selectedKey && selectedKey.includes('|')
+        ? { rowId: selectedKey.split('|')[0], colId: selectedKey.slice(selectedKey.indexOf('|') + 1) }
+        : null;
     return (
       <>
         <Heatmap
@@ -226,9 +263,10 @@ export function WidgetBody({
             const row = rows.find((r) => r.id === rowId);
             return row ? cell(row.id, row.metric, period)?.[3] ?? null : null;
           }}
+          selected={selected}
           onSelect={(rowId, period) => {
             const row = rows.find((r) => r.id === rowId);
-            if (row) onOpen({ unitId: row.id, metricId: row.metric, period });
+            if (row) onOpen({ unitId: row.id, metricId: row.metric, period }, `${rowId}|${period}`);
           }}
           formatValue={(v) => nf(v)}
           label="ความหนาแน่นวันนอนรายหอผู้ป่วยและเดือน"
@@ -253,6 +291,7 @@ export function WidgetBody({
       <>
         <GaugeChart
           label="อัตราสำคัญของโรงพยาบาล"
+          selectedId={selectedKey}
           items={[
             {
               id: 'er',
@@ -260,7 +299,7 @@ export function WidgetBody({
               value: er && erAdmit !== null ? (erAdmit / er) * 100 : null,
               note: `${periodLabel(p)} · รับไว้รักษา ÷ ผู้ป่วย ER`,
               color: GRAY_SERIES[0],
-              onClick: () => onOpen({ unitId: 'ER', metricId: 'er_admit_specialty', period: p }),
+              onClick: () => onOpen({ unitId: 'ER', metricId: 'er_admit_specialty', period: p }, 'er'),
             },
             {
               id: 'opd1',
@@ -268,7 +307,7 @@ export function WidgetBody({
               value: opd1 && opd1Admit !== null ? (opd1Admit / opd1) * 100 : null,
               note: `${periodLabel(p)} · Admit ÷ ผู้ป่วย OPD 1`,
               color: widget.accent ?? GRAY_SERIES[1],
-              onClick: () => onOpen({ unitId: 'OPD1', metricId: 'opd1_admit_specialty', period: p }),
+              onClick: () => onOpen({ unitId: 'OPD1', metricId: 'opd1_admit_specialty', period: p }, 'opd1'),
             },
             {
               id: 'icu',
@@ -276,7 +315,7 @@ export function WidgetBody({
               value: icu !== null && bedTotal ? (icu / bedTotal) * 100 : null,
               note: `${periodLabel(p)} · ICU ÷ วันนอนรวม`,
               color: widget.accent ?? GRAY_SERIES[3],
-              onClick: () => onOpen({ unitId: 'ICU', metricId: 'icu_bed_days', period: p }),
+              onClick: () => onOpen({ unitId: 'ICU', metricId: 'icu_bed_days', period: p }, 'icu'),
             },
           ]}
         />
@@ -297,6 +336,7 @@ export function WidgetBody({
         }),
       },
     ];
+    const point = parsePointKey(selectedKey);
     return (
       <>
         <div className="chart-legend">
@@ -307,7 +347,8 @@ export function WidgetBody({
             series={series}
             periods={periods}
             area
-            onSelect={(p) => onOpen({ unitId: widget.unitId, metricId: metric.id, period: p })}
+            selected={point ? { period: point.period, seriesIndex: 0 } : null}
+            onSelectPoint={(p) => onOpen({ unitId: widget.unitId, metricId: metric.id, period: p }, `0:${p}`)}
             formatValue={(v) => nf(v)}
             label={`${metric.name} · ${unit.short} (พื้นที่)`}
           />
@@ -336,6 +377,7 @@ export function WidgetBody({
         return { period: p, value: row ? row[3] : null, status: (row ? row[4] : 'awaiting') as Status };
       }),
     }));
+    const point = parsePointKey(selectedKey);
     return (
       <>
         <div className="chart-legend">
@@ -350,12 +392,17 @@ export function WidgetBody({
           <TrendChart
             series={series}
             periods={periods}
-            onSelect={(p) => onOpen({ unitId: entries[0].unitId, metricId: entries[0].metricId, period: p })}
+            selected={point ? { period: point.period, seriesIndex: point.si } : null}
+            onSelectPoint={(p, si) => {
+              const entry = entries[si];
+              if (!entry) return;
+              onOpen({ unitId: entry.unitId, metricId: entry.metricId, period: p }, `${si}:${p}`);
+            }}
             formatValue={(v) => nf(v)}
             label={byMetric ? `หลายตัวชี้วัด · ${unit.short}` : `${metric.name} หลายหน่วยงาน`}
           />
         </div>
-        <p className="caption">คลิกจุดเพื่อเปิดตาราง</p>
+        <p className="caption">คลิกจุดของเส้นเพื่อเปิดตารางของหน่วยงานหรือตัวชี้วัดนั้น</p>
       </>
     );
   }
@@ -377,11 +424,12 @@ export function WidgetBody({
         <div className="widget-chart">
           <DonutChart
             items={items}
+            selected={selectedKey}
             label={`สัดส่วน ${metric.name} ตามหน่วยงาน`}
-            onSelect={(uid) => onOpen({ unitId: uid, metricId: metric.id, period: p })}
+            onSelect={(uid) => onOpen({ unitId: uid, metricId: metric.id, period: p }, uid)}
           />
         </div>
-        <p className="caption">คลิกเพื่อเปิดตาราง</p>
+        <p className="caption">คลิกชิ้นหรือรายการเพื่อเปิดตาราง</p>
       </>
     );
   }
@@ -396,7 +444,8 @@ export function WidgetBody({
           RATE_DEFS.filter((d) => d.group === group),
           periods,
           role,
-          (metricId, unitId) => onOpen({ unitId, metricId, period: widget.to }),
+          (metricId, unitId, unitIds, defId) =>
+            onOpen({ unitId, metricId, period: widget.to, periods, unitIds }, defId),
         ),
       }))
       .filter((b) => b.rows.length > 0);
@@ -408,7 +457,7 @@ export function WidgetBody({
         {blocks.map((b) => (
           <div key={b.group} className="rate-group">
             <p className="mini-period">{RATE_GROUP_LABEL[b.group]}</p>
-            <RateList rows={b.rows} compact />
+            <RateList rows={b.rows} compact selectedId={selectedKey} />
           </div>
         ))}
         <p className="caption">— = คำนวณไม่ได้ · คลิกแถวเพื่อเปิดตาราง</p>
@@ -430,13 +479,13 @@ export function WidgetBody({
         value: num !== null && den ? (num / den) * 100 : null,
         note: `${periodLabel(p)} · ${metric.name} ÷ ${denom.name}`,
         color: widget.accent && i === 0 ? widget.accent : GRAY_SERIES[i % GRAY_SERIES.length],
-        onClick: () => onOpen({ unitId: uid, metricId: metric.id, period: p }),
+        onClick: () => onOpen({ unitId: uid, metricId: metric.id, period: p }, uid),
       };
     });
     return (
       <>
         <div className="widget-chart">
-          <GaugeChart label={`${metric.name} ÷ ${denom.name}`} items={items} />
+          <GaugeChart label={`${metric.name} ÷ ${denom.name}`} items={items} selectedId={selectedKey} />
         </div>
         <p className="caption">คลิกเพื่อเปิดตาราง</p>
       </>
@@ -459,8 +508,21 @@ export function WidgetBody({
           {periods.map((p) => {
             const row = cell(widget.unitId, metric.id, p);
             const shown = display(metric, row ? row[3] : null, (row ? row[4] : 'no_data') as Status, threshold);
+            const open = () => onOpen({ unitId: widget.unitId, metricId: metric.id, period: p }, p);
             return (
-              <tr key={p} onClick={() => onOpen({ unitId: widget.unitId, metricId: metric.id, period: p })}>
+              <tr
+                key={p}
+                className={`row-click${selectedKey === p ? ' selected' : ''}`}
+                tabIndex={0}
+                aria-label={`เปิดข้อมูลอ้างอิง ${periodLabel(p)}`}
+                onClick={open}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    open();
+                  }
+                }}
+              >
                 <td>{periodLabel(p)}</td>
                 <td className={`right strong${shown.suppressed ? ' suppressed' : ''}`}>{shown.text}</td>
                 <td>{row ? statusLabel(row[4]) : 'ไม่มีข้อมูล'}</td>
@@ -473,4 +535,3 @@ export function WidgetBody({
     </div>
   );
 }
-

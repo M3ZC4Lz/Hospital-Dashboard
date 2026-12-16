@@ -37,7 +37,7 @@ export function rateRows(
   defs: RateDef[],
   periods: string[],
   role: RoleId,
-  onOpen: (metricId: string, unitId: string, unitIds: string[]) => void,
+  onOpen: (metricId: string, unitId: string, unitIds: string[], defId: string) => void,
 ): RateRowView[] {
   return defs
     .filter((def) => rateVisible(role, def))
@@ -58,7 +58,7 @@ export function rateRows(
         smallN: v.smallN,
         definitionStatus: def.definitionStatus,
         definitionNote: def.definitionNote,
-        onClick: () => onOpen(def.openMetric, def.units[0], def.units),
+        onClick: () => onOpen(def.openMetric, def.units[0], def.units, def.id),
       } satisfies RateRowView;
     });
 }
@@ -162,7 +162,7 @@ export function RateGroupPanel({
   periods: string[];
   role: RoleId;
   selectedId?: string | null;
-  onOpen: (metricId: string, unitId: string, unitIds: string[]) => void;
+  onOpen: (metricId: string, unitId: string, unitIds: string[], defId: string) => void;
   width?: 'w5' | 'w6' | 'w7';
   chip?: string;
 }) {
