@@ -272,28 +272,13 @@ export const BEDS: Record<string, number> = Object.fromEntries(
     .filter(([, v]) => v !== null),
 ) as Record<string, number>;
 
-// ในชุดข้อมูลทดสอบ ค่าเป้าหมายจาก sample/benchmarks.json ใช้ได้ทันที
-const SAMPLE_MODE = IS_SAMPLE_DATA;
-
 export function targetFor(rateId: string): number | null {
   return benchValue(BENCH.targets?.[rateId]);
 }
 
-export function targetSource(rateId: string): string | null {
-  const entry = BENCH.targets?.[rateId];
-  if (entry && typeof entry === 'object') return entry.source ?? null;
-  return entry === undefined ? null : 'sample';
-}
-
-export function bedSource(unit: string): string | null {
-  const entry = BENCH.beds?.[unit];
-  if (entry && typeof entry === 'object') return entry.source ?? null;
-  return entry === undefined ? null : 'sample';
-}
-
 /** รายการค่าเตียง/เป้าหมายที่ยังไม่ได้รับการยืนยันจากฝ่ายการพยาบาล */
 export function unconfirmedBenchmarks(): { beds: string[]; targets: string[]; fromSample: boolean } {
-  if (SAMPLE_MODE) return { beds: [], targets: [], fromSample: true };
+  if (IS_SAMPLE_DATA) return { beds: [], targets: [], fromSample: true };
   const beds = Object.keys(BENCH.beds ?? {}).filter((unit) => !benchConfirmed(BENCH.beds?.[unit]));
   const targets = Object.keys(BENCH.targets ?? {}).filter((id) => !benchConfirmed(BENCH.targets?.[id]));
   return { beds, targets, fromSample: BENCH.meta?.source === 'sample' };
