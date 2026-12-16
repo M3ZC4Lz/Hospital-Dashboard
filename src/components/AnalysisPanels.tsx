@@ -110,7 +110,6 @@ export function RateList({ rows, compact, selectedId }: { rows: RateRowView[]; c
           key={row.id}
           className={`rate-row${row.passes === false ? ' failing' : ''}${selectedId === row.id ? ' selected' : ''}`}
           role="listitem"
-          aria-pressed={selectedId === row.id}
           onClick={row.onClick}
           title={`${row.label} · ${row.formula} — ${row.definitionNote}`}
         >
@@ -211,7 +210,6 @@ export function BedOccupancyPanel({
               key={row.unit}
               className={`occupancy-row${selectedUnitId === row.unit ? ' selected' : ''}`}
               role="listitem"
-              aria-pressed={selectedUnitId === row.unit}
               title="เปิดตารางข้อมูล"
               onClick={() => onSelect?.(row.unit, row.unit === 'ICU' ? 'icu_bed_days' : 'ward_bed_days')}
             >
