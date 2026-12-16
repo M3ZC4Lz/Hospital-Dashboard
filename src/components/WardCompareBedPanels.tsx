@@ -13,10 +13,12 @@ export interface WardCompareRow {
 
 export function AdmissionPanel({
   wardCompare,
-  onSelect,
+  selected,
+  onSelectBar,
 }: {
   wardCompare: WardCompareRow[];
-  onSelect: (id: string) => void;
+  selected?: { category: string; seriesIndex?: number } | string | null;
+  onSelectBar: (id: string, seriesIndex: number) => void;
 }) {
   return (
     <section className="panel w7">
@@ -31,7 +33,8 @@ export function AdmissionPanel({
               { label: 'รับใหม่ / ผู้ป่วย', color: '#0f766e', points: wardCompare.map((w) => w.admit) },
               { label: 'จำหน่าย', color: '#2c9a5a', points: wardCompare.map((w) => w.discharge) },
             ]}
-            onSelect={onSelect}
+            selected={selected}
+            onSelectBar={onSelectBar}
             formatValue={(v) => nf(v)}
             label="เปรียบเทียบจำนวนรับใหม่กับจำนวนจำหน่ายของแต่ละหอผู้ป่วย"
           />
@@ -40,6 +43,7 @@ export function AdmissionPanel({
           <AltTable
             open
             caption="รับใหม่กับจำหน่ายรายหอผู้ป่วย"
+            onSelectRow={(id) => onSelectBar(id, 0)}
             columns={['หอผู้ป่วย', 'รับใหม่ / ผู้ป่วย', 'จำหน่าย']}
             rows={wardCompare.map((w) => ({
               key: w.id,
@@ -56,12 +60,14 @@ export function AdmissionPanel({
 export function BedCompositionPanel({
   periods,
   series,
-  selectedPeriod,
+  selected,
+  onSelectSegment,
   onSelect,
 }: {
   periods: string[];
   series: ComponentProps<typeof StackedBarChart>['series'];
-  selectedPeriod: string | null;
+  selected?: { category: string; seriesIndex?: number } | string | null;
+  onSelectSegment: (period: string, seriesIndex: number) => void;
   onSelect: (period: string) => void;
 }) {
   return (
@@ -74,8 +80,9 @@ export function BedCompositionPanel({
             categories={periods}
             categoryLabel={periodShort}
             series={series}
-            selected={selectedPeriod}
+            selected={selected}
             onSelect={onSelect}
+            onSelectSegment={onSelectSegment}
             formatValue={(v) => nf(v)}
             label="วันนอนรายเดือนแยกตามหอผู้ป่วย"
           />
@@ -85,7 +92,8 @@ export function BedCompositionPanel({
             open
             caption="วันนอนรายเดือนแยกตามหอผู้ป่วย"
             columns={['เดือน', ...series.map((s) => s.label)]}
-            highlight={selectedPeriod ?? undefined}
+            highlight={typeof selected === 'string' ? selected : selected?.category}
+            onSelectRow={onSelect}
             rows={periods.map((p, i) => ({
               key: p,
               cells: [periodShort(p), ...series.map((s) => (s.points[i] === null || s.points[i] === undefined ? '—' : nf(s.points[i]!)))],
@@ -101,11 +109,13 @@ export function HeatmapPanel({
   rows,
   periods,
   valueFor,
+  selected,
   onSelect,
 }: {
   rows: { id: string; label: string }[];
   periods: string[];
   valueFor: (rowId: string, period: string) => number | null;
+  selected?: { rowId: string; colId: string } | null;
   onSelect: (rowId: string, period: string) => void;
 }) {
   return (
@@ -118,6 +128,7 @@ export function HeatmapPanel({
             rows={rows}
             columns={periods.map((p) => ({ id: p, label: periodShort(p) }))}
             valueFor={valueFor}
+            selected={selected}
             onSelect={onSelect}
             formatValue={(v) => nf(v)}
             label="ความหนาแน่นวันนอนรายหอผู้ป่วยและเดือน"
@@ -128,6 +139,8 @@ export function HeatmapPanel({
             open
             caption="ความหนาแน่นวันนอนรายหอผู้ป่วยและเดือน"
             columns={['หอผู้ป่วย', ...periods.map(periodShort)]}
+            highlight={selected?.rowId}
+            onSelectRow={(rowId) => onSelect(rowId, periods[periods.length - 1])}
             rows={rows.map((r) => ({
               key: r.id,
               cells: [r.label, ...periods.map((p) => {
@@ -146,21 +159,25 @@ export function HeatmapPanel({
 export function GaugePanel({
   last,
   items,
+  selectedId,
 }: {
   last: string;
   items: ComponentProps<typeof GaugeChart>['items'];
+  selectedId?: string | null;
 }) {
   return (
     <section className="panel w5">
       <PanelHead th="มาตรวัดอัตราสำคัญ" right={<span className="panel-chip">{periodLabel(last)}</span>} />
       <ChartTableSwitch
         label="อัตราสำคัญของโรงพยาบาล"
-        chart={<GaugeChart label="อัตราสำคัญของโรงพยาบาล" items={items} />}
+        chart={<GaugeChart label="อัตราสำคัญของโรงพยาบาล" items={items} selectedId={selectedId} />}
         table={
           <AltTable
             open
             caption={`อัตราสำคัญ · ${periodLabel(last)}`}
             columns={['ตัวชี้วัด', 'ค่า', 'หมายเหตุ']}
+            highlight={selectedId ?? undefined}
+            onSelectRow={(id) => items.find((it) => it.id === id)?.onClick?.()}
             rows={items.map((it) => ({
               key: it.id,
               cells: [it.label, it.value === null ? '—' : `${nf(it.value, 1)}%`, it.note ?? ''],

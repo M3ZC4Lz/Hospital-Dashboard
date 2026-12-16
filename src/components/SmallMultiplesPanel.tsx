@@ -24,7 +24,9 @@ interface Props {
   periods: string[];
   threshold: number;
   selectedUnitId: string | null;
+  inspectedUnitId?: string | null;
   onSelectUnit: (unitId: string) => void;
+  onInspectUnit?: (unitId: string, metricId: string) => void;
 }
 
 /** กราฟเส้นเล็กหลายช่องของหน่วยงานทั้งหมดในตัวชี้วัดเดียว ใช้สเกลค่าเดียวกัน */
@@ -34,7 +36,9 @@ export function SmallMultiplesPanel({
   periods,
   threshold,
   selectedUnitId,
+  inspectedUnitId,
   onSelectUnit,
+  onInspectUnit,
 }: Props) {
   const shared = useMemo(
     () =>
@@ -131,15 +135,20 @@ export function SmallMultiplesPanel({
           if (lastDot >= 0) dots[lastDot].last = true;
 
           return (
-            <button
-              type="button"
+            <div
               key={unit.id}
-              className={`sm-card${selectedUnitId === unit.id ? ' selected' : ''}`}
-              aria-pressed={selectedUnitId === unit.id}
-              aria-label={`${unit.short}: ${metric.name} ล่าสุด ${latestText}${latest.value === null || latest.text.startsWith('<') ? '' : ` ${metric.unit}`} (${statusLabel(latest.status)})`}
-              title={`${unit.name} · ${metric.name} · ${rangeLabel}`}
-              onClick={() => onSelectUnit(unit.id)}
+              className={`sm-card${selectedUnitId === unit.id ? ' selected' : ''}${inspectedUnitId === unit.id ? ' inspected' : ''}`}
             >
+              <button
+                type="button"
+                className="sm-open"
+                aria-label={`${unit.short}: ${metric.name} ล่าสุด ${latestText}${latest.value === null || latest.text.startsWith('<') ? '' : ` ${metric.unit}`} (${statusLabel(latest.status)})`}
+                title={`${unit.name} · ${metric.name} · ${rangeLabel}`}
+                onClick={() => {
+                  if (onInspectUnit) onInspectUnit(unit.id, metric.id);
+                  else onSelectUnit(unit.id);
+                }}
+              >
               <span className="sm-head">
                 <b>{unit.short}</b>
                 <span className="sm-latest">
@@ -172,7 +181,18 @@ export function SmallMultiplesPanel({
                   />
                 ))}
               </svg>
-            </button>
+              </button>
+              <button
+                type="button"
+                className="sm-filter no-print"
+                aria-pressed={selectedUnitId === unit.id}
+                aria-label={`กรองเฉพาะ ${unit.short}`}
+                title={`กรองเฉพาะ ${unit.short}`}
+                onClick={() => onSelectUnit(unit.id)}
+              >
+                กรอง
+              </button>
+            </div>
           );
         })}
       </div>
@@ -182,6 +202,11 @@ export function SmallMultiplesPanel({
             open
             caption={`${metric.name} · ${rangeLabel}`}
             columns={['หน่วยงาน', ...periods.map(periodShort)]}
+            highlight={inspectedUnitId ?? undefined}
+            onSelectRow={(unitId) => {
+              if (onInspectUnit) onInspectUnit(unitId, metric.id);
+              else onSelectUnit(unitId);
+            }}
             rows={rows.map(({ unit, points }) => ({
               key: unit.id,
               cells: [unit.short, ...points.map((p) => p.text)],

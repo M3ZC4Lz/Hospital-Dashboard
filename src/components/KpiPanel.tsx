@@ -20,10 +20,11 @@ interface Props {
   title: string;
   tiles: KpiTile[];
   periodCount: number;
-  onOpen: (unitId: string, metricId: string) => void;
+  selectedId?: string | null;
+  onOpen: (tile: KpiTile) => void;
 }
 
-export function KpiPanel({ title, tiles, periodCount, onOpen }: Props) {
+export function KpiPanel({ title, tiles, periodCount, selectedId, onOpen }: Props) {
   return (
     <>
         <section className="panel w12">
@@ -34,16 +35,17 @@ export function KpiPanel({ title, tiles, periodCount, onOpen }: Props) {
           <div className="tiles">
             {tiles.map((t) => (
               <article
-                className={`tile tone-${t.tone} clickable`}
+                className={`tile tone-${t.tone} clickable${selectedId === t.id ? ' selected' : ''}`}
                 key={t.id}
                 role="button"
                 tabIndex={0}
+                aria-pressed={selectedId === t.id}
                 title="เปิดตารางข้อมูล"
-                onClick={() => onOpen(t.unitId, t.metricId)}
+                onClick={() => onOpen(t)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    onOpen(t.unitId, t.metricId);
+                    onOpen(t);
                   }
                 }}
               >

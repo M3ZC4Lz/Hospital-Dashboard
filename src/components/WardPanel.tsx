@@ -13,9 +13,12 @@ export interface WardRow {
   tone: string;
 }
 
+export type WardCellKind = 'admit' | 'discharge' | 'beddays' | 'alos' | 'row';
+
 interface Props {
   rows: WardRow[];
-  onOpen: (row: WardRow) => void;
+  selected?: { unitId: string; cell: string } | null;
+  onOpenCell: (row: WardRow, cell: WardCellKind) => void;
 }
 
 const keyOpen = (open: () => void) => (e: ReactKeyboardEvent) => {
@@ -25,7 +28,7 @@ const keyOpen = (open: () => void) => (e: ReactKeyboardEvent) => {
   }
 };
 
-export function WardPanel({ rows, onOpen }: Props) {
+export function WardPanel({ rows, selected, onOpenCell }: Props) {
   return (
     <section className="panel w7">
       <PanelHead th="ผลการดำเนินงานรายหอผู้ป่วย" right={<span className="panel-chip">ช่วงที่เลือก</span>} />
@@ -43,21 +46,60 @@ export function WardPanel({ rows, onOpen }: Props) {
           </thead>
           <tbody>
             {rows.map((r) => {
-              const open = () => onOpen(r);
+              const rowSelected = selected?.unitId === r.unitId;
+              const cellOpen = (kind: WardCellKind) => () => onOpenCell(r, kind);
+              const cellClass = (kind: string) =>
+                `right cell-click${rowSelected && selected?.cell === kind ? ' cell-selected' : ''}`;
               return (
                 <tr
                   key={r.unit}
-                  className="row-click"
+                  className={`row-click${rowSelected ? ' selected' : ''}`}
                   tabIndex={0}
                   title="เปิดตารางข้อมูลของหอผู้ป่วย"
-                  onClick={open}
-                  onKeyDown={keyOpen(open)}
+                  onClick={cellOpen('row')}
+                  onKeyDown={keyOpen(cellOpen('row'))}
                 >
                   <td className="strong">{r.unit}</td>
-                  <td className="right">{r.admissions === null ? '—' : nf(r.admissions)}</td>
-                  <td className="right">{r.discharges === null ? '—' : nf(r.discharges)}</td>
-                  <td className="right">{r.bedDays === null ? '—' : nf(r.bedDays)}</td>
-                  <td className="right">{r.discharges && r.bedDays ? nf(r.bedDays / r.discharges, 1) : '—'}</td>
+                  <td
+                    className={cellClass('admit')}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`เปิดข้อมูลรับใหม่ ${r.unit}`}
+                    onClick={(e) => { e.stopPropagation(); cellOpen('admit')(); }}
+                    onKeyDown={(e) => { e.stopPropagation(); keyOpen(cellOpen('admit'))(e); }}
+                  >
+                    {r.admissions === null ? '—' : nf(r.admissions)}
+                  </td>
+                  <td
+                    className={cellClass('discharge')}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`เปิดข้อมูลจำหน่าย ${r.unit}`}
+                    onClick={(e) => { e.stopPropagation(); cellOpen('discharge')(); }}
+                    onKeyDown={(e) => { e.stopPropagation(); keyOpen(cellOpen('discharge'))(e); }}
+                  >
+                    {r.discharges === null ? '—' : nf(r.discharges)}
+                  </td>
+                  <td
+                    className={cellClass('beddays')}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`เปิดข้อมูลวันนอน ${r.unit}`}
+                    onClick={(e) => { e.stopPropagation(); cellOpen('beddays')(); }}
+                    onKeyDown={(e) => { e.stopPropagation(); keyOpen(cellOpen('beddays'))(e); }}
+                  >
+                    {r.bedDays === null ? '—' : nf(r.bedDays)}
+                  </td>
+                  <td
+                    className={cellClass('alos')}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`เปิดข้อมูล ALOS ${r.unit}`}
+                    onClick={(e) => { e.stopPropagation(); cellOpen('alos')(); }}
+                    onKeyDown={(e) => { e.stopPropagation(); keyOpen(cellOpen('alos'))(e); }}
+                  >
+                    {r.discharges && r.bedDays ? nf(r.bedDays / r.discharges, 1) : '—'}
+                  </td>
                   <td><span className={`badge ${r.tone}`}>{r.status}</span></td>
                 </tr>
               );

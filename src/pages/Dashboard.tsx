@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { TrendSeries } from '../components/Charts';
 import { DataTableModal } from '../components/DataTableModal';
-import { WardMetricPicker } from '../components/WardMetricPicker';
 import { copyText, readTableQuery } from '../lib/tableQuery';
 import type { DataQuery } from '../lib/tableQuery';
 import type { IconName } from '../components/Icons';
@@ -60,6 +59,7 @@ interface Props {
   threshold: number;
   presenting: boolean;
   togglePresenting: () => void;
+  onNavigatePage?: (page: 'quality') => void;
 }
 
 type Tone = 'blue' | 'cyan' | 'green' | 'orange' | 'violet' | 'red';
@@ -84,7 +84,7 @@ function Part({ views, view, children }: { views: ViewId[]; view: ViewId; childr
   return <div className={`dash-part${shown ? '' : ' is-hidden'}`}>{children}</div>;
 }
 
-export default function Dashboard({ role, threshold, presenting, togglePresenting }: Props) {
+export default function Dashboard({ role, threshold, presenting, togglePresenting, onNavigatePage }: Props) {
   const initialView = useMemo(readDashboardView, []);
   const initialSelection = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
@@ -109,11 +109,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
   const [viewCopied, setViewCopied] = useState<boolean | null>(null);
   const [selectedPeriod, setSelectedPeriod] = useState<string | null>(null);
   const [dataQuery, setDataQuery] = useState<DataQuery | null>(readTableQuery);
-  const [wardPicker, setWardPicker] = useState<{
-    unitId: string;
-    unitName: string;
-    options: { id: string; label: string }[];
-  } | null>(null);
+  const [dashHighlight, setDashHighlight] = useState<{ panel: string; key: string } | null>(null);
   const [compare, setCompare] = useState(initialView.compare);
   const [rangeOpen, setRangeOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -159,20 +155,12 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
 
   const periods = useMemo(() => periodRange(from, to), [from, to]);
   const last = periods[periods.length - 1];
-  const openTable = (unitId: string, metricId: string, period = last) => () =>
-    setDataQuery({ unitId, metricId, period });
-  const pickWard = (unitId: string, unitName: string, primary: string) => {
-    const ids = [primary, 'discharge', 'icu_discharge', 'ward_bed_days'];
-    const options = ids
-      .filter((id, i) => ids.indexOf(id) === i && METRIC_MAP.has(id))
-      .filter((id) => {
-        const row = cell(unitId, id, last);
-        return Boolean(row && row[3] !== null);
-      })
-      .map((id) => ({ id, label: METRIC_MAP.get(id)!.name }));
-    if (options.length > 1) setWardPicker({ unitId, unitName, options });
-    else setDataQuery({ unitId, metricId: primary, period: last });
+  const openRef = (panel: string, key: string, query: DataQuery) => {
+    setDashHighlight({ panel, key });
+    setDataQuery(query);
   };
+  const openTable = (unitId: string, metricId: string, period = last, panel = 'gauge', key = metricId) => () =>
+    openRef(panel, key, { unitId, metricId, period });
   const metric = METRIC_MAP.get(metricId) ?? DATA.metrics[0];
   const unit = DATA.units.find((u) => u.id === unitId) ?? DATA.units[0];
   const roleLabel = ROLES.find((r) => r.id === role)?.label ?? role;
@@ -398,22 +386,12 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
   ];
 
   const bedShare = [
-    { label: 'W.5', value: sum(['W5'], 'ward_bed_days').total, color: '#0f766e' },
-    { label: 'W.6', value: sum(['W6'], 'ward_bed_days').total, color: '#5eead4' },
-    { label: 'NS', value: sum(['NS'], 'ward_bed_days').total, color: '#16a34a' },
-    { label: 'ICU', value: icuBedDays.total, color: '#0d9488' },
-    { label: 'W.4', value: sum(['W4'], 'ward_bed_days').total, color: '#94a3b8' },
+    { id: 'W5', label: 'W.5', value: sum(['W5'], 'ward_bed_days').total, color: '#0f766e' },
+    { id: 'W6', label: 'W.6', value: sum(['W6'], 'ward_bed_days').total, color: '#5eead4' },
+    { id: 'NS', label: 'NS', value: sum(['NS'], 'ward_bed_days').total, color: '#16a34a' },
+    { id: 'ICU', label: 'ICU', value: icuBedDays.total, color: '#0d9488' },
+    { id: 'W4', label: 'W.4', value: sum(['W4'], 'ward_bed_days').total, color: '#94a3b8' },
   ].filter((b) => b.value > 0);
-  const bedTotal = bedShare.reduce((a, b) => a + b.value, 0) || 1;
-  let acc = 0;
-  const donutStops = bedShare
-    .map((b) => {
-      const fromPct = (acc / bedTotal) * 100;
-      acc += b.value;
-      const toPct = (acc / bedTotal) * 100;
-      return `${b.color} ${fromPct}% ${toPct}%`;
-    })
-    .join(', ');
 
   const ipdDischarges = sum(['W5', 'W6', 'NS'], 'discharge').total;
   const ipdAlos = ipdDischarges ? (wardBedDays.total - sum(['W4'], 'ward_bed_days').total) / ipdDischarges : null;
@@ -455,16 +433,18 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
   const opd1AdmitRate = opd1Admit !== null && opd1 ? (opd1Admit / opd1) * 100 : null;
   const icuShare = bedDays ? (icuBedDays.total / bedDays) * 100 : null;
   const gaugeItems = [
-    { id: 'er', label: 'อัตรารับไว้รักษา ER', value: erRateLast, note: 'รับไว้รักษา ÷ ผู้ป่วย ER', color: '#115e59', onClick: openTable('ER', 'er_admit_specialty') },
-    { id: 'opd1', label: 'อัตรารับไว้รักษา OPD 1', value: opd1AdmitRate, note: 'รับไว้รักษา ÷ ผู้ป่วย OPD 1', color: '#0f766e', onClick: openTable('OPD1', 'opd1_admit_specialty') },
-    { id: 'icu', label: 'สัดส่วนวันนอน ICU', value: icuShare, note: 'ICU ÷ วันนอนรวม', color: '#5eead4', onClick: openTable('ICU', 'icu_bed_days') },
+    { id: 'er', label: 'อัตรารับไว้รักษา ER', value: erRateLast, note: 'รับไว้รักษา ÷ ผู้ป่วย ER', color: '#115e59', onClick: openTable('ER', 'er_admit_specialty', last, 'gauge', 'er') },
+    { id: 'opd1', label: 'อัตรารับไว้รักษา OPD 1', value: opd1AdmitRate, note: 'รับไว้รักษา ÷ ผู้ป่วย OPD 1', color: '#0f766e', onClick: openTable('OPD1', 'opd1_admit_specialty', last, 'gauge', 'opd1') },
+    { id: 'icu', label: 'สัดส่วนวันนอน ICU', value: icuShare, note: 'ICU ÷ วันนอนรวม', color: '#5eead4', onClick: openTable('ICU', 'icu_bed_days', last, 'gauge', 'icu') },
   ];
 
   // ช่องข้อมูล ICU ที่มีค่าเดือนแรกแต่ขาดเดือนท้ายของช่วง (ใช้ของจริง = ขาด ต.ค.)
-  const icuMissing = DATA.metrics.filter(
+  const missingIcuMetrics = DATA.metrics.filter(
     (m) => m.id.startsWith('icu_') && valueOf('ICU', m.id, META.coverageStart) !== null
       && valueOf('ICU', m.id, META.coverageEnd) === null,
-  ).length;
+  );
+  const icuMissing = missingIcuMetrics.length;
+  const firstMissingIcuMetric = missingIcuMetrics[0]?.id ?? 'icu_bed_days';
   const wardTotals = (unitId: string) => {
     const admissions = sum([unitId], 'new_admit').total;
     const discharges = sum([unitId], 'discharge').total;
@@ -568,8 +548,9 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
   const missingRates = rateValues.filter((r) => r.value === null);
   const rateMissing = missingRates.length;
 
-  const allAlerts: { tone: string; title: string; detail: string; action: string }[] = [
+  const allAlerts: { id: string; tone: string; title: string; detail: string; action: string }[] = [
     {
+      id: 'conflicts-block',
       tone: unresolvedHigh ? 'red' : 'green',
       title: unresolvedHigh ? 'รายการขัดแย้งที่บล็อกการเผยแพร่' : 'ไม่มีรายการขัดแย้งที่บล็อกการเผยแพร่',
       detail: unresolvedHigh ? `${nf(unresolvedHigh)} รายการสำคัญ` : 'ค่าที่เผยแพร่ผ่านการตรวจแล้ว',
@@ -577,6 +558,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
     },
     ...(w4Item
       ? [{
+          id: 'w4-definition',
           tone: 'info',
           title: 'W.4: ยอดรับใหม่กับจำนวนผู้ป่วยคนละนิยาม',
           detail: `${w4Item[2]} = ${w4Item[3]} (ยอดรวมแผนก) กับ ${w4Item[4]} (ชีตวันนอน)`,
@@ -585,6 +567,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       : []),
     ...(icuJul !== null && Math.abs(icuJul - Math.round(icuJul)) > 0.001
       ? [{
+          id: 'icu-decimal',
           tone: 'amber',
           title: 'ICU วันนอนมีค่าทศนิยม',
           detail: `ก.ค. = ${nf(icuJul, 2)} วัน (ควรเป็นจำนวนเต็ม)`,
@@ -593,6 +576,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       : []),
     ...(zeroDischarge('W5') + zeroDischarge('W6') > 0
       ? [{
+          id: 'zero-discharge',
           tone: 'amber',
           title: 'ผู้ป่วยจำหน่ายเป็นศูนย์ต่อเนื่อง',
           detail: `W.5 ${zeroDischarge('W5')} เดือน · W.6 ${zeroDischarge('W6')} เดือน`,
@@ -601,6 +585,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       : []),
     ...(icuMissing
       ? [{
+          id: 'icu-missing',
           tone: 'amber',
           title: 'ICU ขาดข้อมูลบางรายการ',
           detail: `${icuMissing} รายการไม่มีค่าใน ${periodLabel(META.coverageEnd)}`,
@@ -609,6 +594,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       : []),
     ...(satMixed
       ? [{
+          id: 'sat-mixed',
           tone: 'amber',
           title: 'ความพึงพอใจ/ผลิตภาพ หน่วยปน',
           detail: 'สัดส่วน (0–1) กับร้อยละ (0–100) ในตัวชี้วัดเดียว',
@@ -617,6 +603,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       : []),
     ...(rateMissing
       ? [{
+          id: 'rate-missing',
           tone: 'amber',
           title: 'อัตราที่คำนวณไม่ได้ในช่วงนี้',
           detail: `${missingRates.map((r) => r.def.label).join(', ')} (${rateMissing} จาก ${rateValues.length} อัตรา)`,
@@ -625,6 +612,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       : []),
     ...(pendingMonths.length
       ? [{
+          id: 'pending',
           tone: 'info',
           title: `${pendingLabel} ยังไม่ส่ง`,
           detail: `ข้อมูลมีถึง ${periodLabel(META.coverageEnd)}`,
@@ -714,6 +702,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
     setUnitId(id);
     setUnitFilter(id === 'HOSP' ? [] : [id]);
     setSelectedPeriod(null);
+    setDashHighlight(null);
     const allowed = metricsForUnit(id, role);
     const filtered = category === 'all' ? allowed : allowed.filter((m) => m.category === category);
     if (!filtered.some((m) => m.id === metricId)) {
@@ -789,13 +778,13 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
                 <div id="dash-range-panel" className="toolbar-panel range-panel" aria-label="เลือกช่วงเวลา">
                   <label className="field">
                     <span>ตั้งแต่</span>
-                    <select value={from} onChange={(e) => { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value); }}>
+                    <select value={from} onChange={(e) => { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value); setDashHighlight(null); }}>
                       {ALL_PERIODS.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
                     </select>
                   </label>
                   <label className="field">
                     <span>ถึง</span>
-                    <select value={to} onChange={(e) => { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value); }}>
+                    <select value={to} onChange={(e) => { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value); setDashHighlight(null); }}>
                       {ALL_PERIODS.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
                     </select>
                   </label>
@@ -846,6 +835,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
                 value={category}
                 onChange={(e) => {
                   setCategory(e.target.value);
+                  setDashHighlight(null);
                   if (e.target.value !== 'all' && metric.category !== e.target.value) {
                     const next = metricsForUnit(unitId, role).find((m) => m.category === e.target.value);
                     if (next) setMetricId(next.id);
@@ -980,7 +970,27 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           title={selectedUnit ? `ตัวชี้วัดแผนก ${selectedUnit.short}` : 'ภาพรวมตัวชี้วัดโรงพยาบาล'}
           tiles={kpiTiles}
           periodCount={periods.length}
-          onOpen={(unitId, metricId) => setDataQuery({ unitId, metricId, period: last })}
+          selectedId={dashHighlight?.panel === 'kpi' ? dashHighlight.key : null}
+          onOpen={(t) => {
+            const allBedItems = [
+              { unitId: 'W5', metricId: 'ward_bed_days' },
+              { unitId: 'W6', metricId: 'ward_bed_days' },
+              { unitId: 'NS', metricId: 'ward_bed_days' },
+              { unitId: 'W4', metricId: 'ward_bed_days' },
+              { unitId: 'ICU', metricId: 'icu_bed_days' },
+            ];
+            const query: DataQuery =
+              t.id === 'visits'
+                ? { unitId: 'HOSP', metricId: 'hosp_visitors_visit', period: last, periods }
+                : t.id === 'admit'
+                  ? { unitId: 'ALL', metricId: 'new_admit', period: last, periods, unitIds: ['W5', 'W6', 'NS'] }
+                  : t.id === 'beddays'
+                    ? { unitId: 'ALL', metricId: 'ward_bed_days', period: last, periods, items: allBedItems }
+                    : t.id === 'kt'
+                      ? { unitId: 'KT', metricId: 'kt_sessions', period: last, periods }
+                      : { unitId: t.unitId, metricId: t.metricId, period: last };
+            openRef('kpi', t.id, query);
+          }}
         />
         </Part>
 
@@ -996,12 +1006,25 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           trend={trend}
           periods={periods}
           selectedPeriod={selectedPeriod}
+          selectedPoint={
+            dashHighlight?.panel === 'trend' && dashHighlight.key.includes(':')
+              ? {
+                  seriesIndex: Number(dashHighlight.key.split(':')[0]),
+                  period: dashHighlight.key.slice(dashHighlight.key.indexOf(':') + 1),
+                }
+              : selectedPeriod
+          }
           selectedRow={selectedRow}
           threshold={threshold}
-          onMetricChange={(id) => { setMetricId(id); setSelectedPeriod(null); }}
+          onMetricChange={(id) => { setMetricId(id); setSelectedPeriod(null); setDashHighlight(null); }}
           onUnitChange={handleUnitChange}
           onCompareChange={setCompare}
-          onSelectPeriod={(p) => { setSelectedPeriod(p); setDataQuery({ unitId, metricId: metric.id, period: p }); }}
+          onSelectPeriod={(p) => { setSelectedPeriod(p); openRef('trend', `0:${p}`, { unitId, metricId: metric.id, period: p }); }}
+          onSelectPoint={(p, si) => {
+            setSelectedPeriod(p);
+            const period = si === 1 ? shiftPeriod(p, -12) : p;
+            openRef('trend', `${si}:${p}`, { unitId, metricId: metric.id, period });
+          }}
           effectiveUnitShort={(id) => effectiveUnit(id).short}
         />
         </Part>
@@ -1010,11 +1033,11 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         <DeptPanel
           last={last}
           items={deptItems}
-          selectedId={selectedUnitId}
+          selectedId={dashHighlight?.panel === 'dept' ? dashHighlight.key : selectedUnitId}
           onSelect={(id) => {
             handleUnitChange(id);
             const dept = DEPT_UNITS.find((d) => d.unit === id);
-            if (dept) setDataQuery({ unitId: id, metricId: dept.metric, period: last });
+            if (dept) openRef('dept', id, { unitId: id, metricId: dept.metric, period: last });
           }}
         />
         </Part>
@@ -1026,7 +1049,9 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           periods={periods}
           threshold={threshold}
           selectedUnitId={selectedUnitId}
+          inspectedUnitId={dashHighlight?.panel === 'sm' ? dashHighlight.key : null}
           onSelectUnit={handleUnitChange}
+          onInspectUnit={(unit, mid) => openRef('sm', unit, { unitId: unit, metricId: mid, period: last, periods })}
         />
         </Part>
 
@@ -1038,10 +1063,18 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           opd1Admit={opd1Admit}
           revisitRate={revisitRate}
           clinics={opdClinics}
-          onOpen={(unitId, metricId) => setDataQuery({ unitId, metricId, period: last })}
+          selectedStat={dashHighlight?.panel === 'opd' && dashHighlight.key.startsWith('stat:') ? dashHighlight.key.slice(5) : null}
+          selectedClinic={dashHighlight?.panel === 'opd' && dashHighlight.key.startsWith('clinic:') ? dashHighlight.key.slice(7) : null}
+          onOpen={(unitId, metricId) => {
+            const statKey =
+              metricId === 'service_person'
+                ? unitId === 'OPD1' ? 'opd1' : 'opd2'
+                : metricId === 'opd1_admit_specialty' ? 'opd1admit' : 'revisit';
+            openRef('opd', `stat:${statKey}`, { unitId, metricId, period: last });
+          }}
           onClinic={(id) => {
             const clinic = opdClinics.find((c) => c.id === id);
-            if (clinic) setDataQuery({ unitId: 'OPD2', metricId: clinic.id, period: last });
+            if (clinic) openRef('opd', `clinic:${id}`, { unitId: 'OPD2', metricId: clinic.id, period: last });
           }}
         />
         </Part>
@@ -1050,9 +1083,36 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         <IpdPanel
           bedDays={bedDays}
           bedShare={bedShare}
-          bedTotal={bedTotal}
-          donutStops={donutStops}
           ipdAlos={ipdAlos}
+          selectedUnitId={
+            dashHighlight?.panel === 'ipd' && dashHighlight.key.startsWith('unit:')
+              ? dashHighlight.key.slice(5)
+              : dashHighlight?.panel === 'ipd' && dashHighlight.key.startsWith('bed:')
+                ? dashHighlight.key.slice(4)
+                : null
+          }
+          selectedAlos={dashHighlight?.panel === 'ipd' && dashHighlight.key === 'alos'}
+          onSelectUnit={(unit) =>
+            openRef('ipd', `unit:${unit}`, {
+              unitId: unit,
+              metricId: unit === 'ICU' ? 'icu_bed_days' : 'ward_bed_days',
+              period: last,
+              periods,
+            })
+          }
+          onSelectAlos={() =>
+            openRef('ipd', 'alos', {
+              unitId: 'ALL',
+              metricId: 'ward_bed_days',
+              period: last,
+              periods,
+              items: [
+                { unitId: 'W5', metricId: 'ward_bed_days' },
+                { unitId: 'W6', metricId: 'ward_bed_days' },
+                { unitId: 'NS', metricId: 'ward_bed_days' },
+              ],
+            })
+          }
         />
         </Part>
 
@@ -1063,12 +1123,42 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           erAdmitLast={erAdmitLast}
           erRateLast={erRateLast}
           errAdmissions={errAdmissions}
-          onOpen={(metricId) => setDataQuery({ unitId: 'ER', metricId, period: last })}
+          selectedMetric={dashHighlight?.panel === 'er' ? dashHighlight.key : null}
+          onOpen={(metricId) => openRef('er', metricId, { unitId: 'ER', metricId, period: last })}
         />
         </Part>
 
         <Part views={['ops', 'deep']} view={view}>
-        <WardPanel rows={wardRows} onOpen={(r) => pickWard(r.unitId, r.unit, r.metric)} />
+        <WardPanel
+          rows={wardRows}
+          selected={
+            dashHighlight?.panel === 'ward' && dashHighlight.key.includes('|')
+              ? { unitId: dashHighlight.key.split('|')[0], cell: dashHighlight.key.split('|')[1] }
+              : null
+          }
+          onOpenCell={(r, cellKind) => {
+            let metricId = r.metric;
+            let colKey = cellKind;
+            if (cellKind === 'admit') {
+              metricId = r.unitId === 'LR' ? r.metric : r.metric;
+            } else if (cellKind === 'discharge') {
+              const candidate = r.unitId === 'ICU' ? 'icu_discharge' : 'discharge';
+              metricId = METRIC_MAP.has(candidate) && r.unitId !== 'W4' && r.unitId !== 'LR' ? candidate : r.metric;
+            } else if (cellKind === 'beddays') {
+              const candidate = r.unitId === 'ICU' ? 'icu_bed_days' : 'ward_bed_days';
+              metricId = r.unitId === 'LR' ? r.metric : candidate;
+            } else if (cellKind === 'alos' || cellKind === 'row') {
+              metricId = r.metric;
+              colKey = 'row';
+            }
+            openRef('ward', `${r.unitId}|${colKey}`, {
+              unitId: r.unitId,
+              metricId,
+              period: last,
+              periods,
+            });
+          }}
+        />
         </Part>
 
         <Part views={['deep']} view={view}>
@@ -1082,9 +1172,22 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           unitShort={unit.short}
           metricName={metric.name}
           selectedPeriod={selectedPeriod}
+          selectedPoint={
+            dashHighlight?.panel === 'yoy' && dashHighlight.key.includes(':')
+              ? {
+                  kind: dashHighlight.key.split(':')[0] as 'current' | 'previous',
+                  id: dashHighlight.key.slice(dashHighlight.key.indexOf(':') + 1),
+                }
+              : selectedPeriod
+          }
           onSelect={(p) => {
             setSelectedPeriod(p);
-            setDataQuery({ unitId, metricId: metric.id, period: p });
+            openRef('yoy', `current:${p}`, { unitId, metricId: metric.id, period: p });
+          }}
+          onSelectPoint={(p, kind) => {
+            setSelectedPeriod(p);
+            const period = kind === 'previous' ? shiftPeriod(p, -12) : p;
+            openRef('yoy', `${kind}:${p}`, { unitId, metricId: metric.id, period });
           }}
         />
         </Part>
@@ -1092,9 +1195,24 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         <Part views={['deep']} view={view}>
         <AdmissionPanel
           wardCompare={wardCompare}
-          onSelect={(id) => {
+          selected={
+            dashHighlight?.panel === 'admission' && dashHighlight.key.includes(':')
+              ? {
+                  category: dashHighlight.key.split(':')[0],
+                  seriesIndex: Number(dashHighlight.key.split(':')[1]),
+                }
+              : null
+          }
+          onSelectBar={(id, si) => {
             const w = wardCompare.find((x) => x.id === id);
-            if (w) pickWard(w.id, w.label, w.metric);
+            if (!w) return;
+            const metricId = si === 0 ? w.metric : id === 'ICU' ? 'icu_discharge' : 'discharge';
+            openRef('admission', `${id}:${si}`, {
+              unitId: id,
+              metricId,
+              period: last,
+              periods,
+            });
           }}
         />
         </Part>
@@ -1103,16 +1221,62 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         <BedCompositionPanel
           periods={periods}
           series={bedStackSeries}
-          selectedPeriod={selectedPeriod}
+          selected={
+            dashHighlight?.panel === 'bedcomp' && dashHighlight.key.includes(':')
+              ? {
+                  category: dashHighlight.key.split(':')[0],
+                  seriesIndex: Number(dashHighlight.key.split(':')[1]),
+                }
+              : selectedPeriod
+          }
+          onSelectSegment={(p, si) => {
+            const def = bedStackDefs[si];
+            if (!def) return;
+            setSelectedPeriod(p);
+            openRef('bedcomp', `${p}:${si}`, { unitId: def.unit, metricId: def.metric, period: p });
+          }}
           onSelect={(p) => {
             setSelectedPeriod(p);
-            setDataQuery({ unitId: 'W5', metricId: 'ward_bed_days', period: p });
+            const def = bedStackDefs[0];
+            if (def) openRef('bedcomp', `${p}:0`, { unitId: def.unit, metricId: def.metric, period: p });
           }}
         />
         </Part>
 
         <Part views={['deep']} view={view}>
-        <WaterfallPanel periods={periods} />
+        <WaterfallPanel
+          periods={periods}
+          selectedId={dashHighlight?.panel === 'wf' ? dashHighlight.key : null}
+          onSelect={(id) => {
+            const single = periods[0] === periods[periods.length - 1];
+            const focusPeriods = single ? [periods[0]] : [periods[0], periods[periods.length - 1]];
+            const allBedItems = [
+              { unitId: 'W5', metricId: 'ward_bed_days' },
+              { unitId: 'W6', metricId: 'ward_bed_days' },
+              { unitId: 'NS', metricId: 'ward_bed_days' },
+              { unitId: 'W4', metricId: 'ward_bed_days' },
+              { unitId: 'ICU', metricId: 'icu_bed_days' },
+            ];
+            if (id === 'total' || id === 'start' || id === 'end') {
+              openRef('wf', id, {
+                unitId: 'ALL',
+                metricId: 'ward_bed_days',
+                period: focusPeriods[focusPeriods.length - 1],
+                periods: focusPeriods,
+                items: allBedItems,
+              });
+              return;
+            }
+            const def = bedStackDefs.find((d) => d.unit === id);
+            if (!def) return;
+            openRef('wf', id, {
+              unitId: def.unit,
+              metricId: def.metric,
+              period: focusPeriods[focusPeriods.length - 1],
+              periods: focusPeriods.length > 1 ? focusPeriods : undefined,
+            });
+          }}
+        />
         </Part>
 
         <Part views={['deep']} view={view}>
@@ -1123,15 +1287,20 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
             const row = heatRows.find((r) => r.id === rowId);
             return row ? cell(row.id, row.metric, period)?.[3] ?? null : null;
           }}
+          selected={
+            dashHighlight?.panel === 'heat' && dashHighlight.key.includes('|')
+              ? { rowId: dashHighlight.key.split('|')[0], colId: dashHighlight.key.split('|')[1] }
+              : null
+          }
           onSelect={(rowId, period) => {
             const row = heatRows.find((r) => r.id === rowId);
-            if (row) setDataQuery({ unitId: row.id, metricId: row.metric, period });
+            if (row) openRef('heat', `${rowId}|${period}`, { unitId: row.id, metricId: row.metric, period });
           }}
         />
         </Part>
 
         <Part views={['exec']} view={view}>
-        <GaugePanel last={last} items={gaugeItems} />
+        <GaugePanel last={last} items={gaugeItems} selectedId={dashHighlight?.panel === 'gauge' ? dashHighlight.key : null} />
         </Part>
 
         <Part views={['risk']} view={view}>
@@ -1140,7 +1309,8 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           periods={periods}
           role={role}
           chip="ICU · ต่อวันอุปกรณ์"
-          onOpen={(metricId, unitId) => setDataQuery({ unitId, metricId, period: last })}
+          selectedId={dashHighlight?.panel === 'rate-icu' ? dashHighlight.key : null}
+          onOpen={(metricId, unitId, unitIds) => openRef('rate-icu', metricId, { unitId, metricId, period: last, periods, unitIds })}
         />
         </Part>
 
@@ -1151,7 +1321,8 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           role={role}
           width="w5"
           chip="ต่อผู้ป่วยจำหน่าย"
-          onOpen={(metricId, unitId) => setDataQuery({ unitId, metricId, period: last })}
+          selectedId={dashHighlight?.panel === 'rate-ipd' ? dashHighlight.key : null}
+          onOpen={(metricId, unitId, unitIds) => openRef('rate-ipd', metricId, { unitId, metricId, period: last, periods, unitIds })}
         />
         </Part>
 
@@ -1162,7 +1333,8 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           role={role}
           width="w6"
           chip="ห้องคลอด LR"
-          onOpen={(metricId, unitId) => setDataQuery({ unitId, metricId, period: last })}
+          selectedId={dashHighlight?.panel === 'rate-ob' ? dashHighlight.key : null}
+          onOpen={(metricId, unitId, unitIds) => openRef('rate-ob', metricId, { unitId, metricId, period: last, periods, unitIds })}
         />
         </Part>
 
@@ -1173,15 +1345,25 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           unitShort={unit.short}
           metricId={metric.id}
           metricName={metric.name}
+          selected={
+            dashHighlight?.panel === 'season' && dashHighlight.key.includes('|')
+              ? { rowId: dashHighlight.key.split('|')[0], colId: dashHighlight.key.split('|')[1] }
+              : null
+          }
           onSelect={(p) => {
             setSelectedPeriod(p);
-            setDataQuery({ unitId, metricId: metric.id, period: p });
+            openRef('season', `${p.slice(0, 4)}|${p.slice(5)}`, { unitId, metricId: metric.id, period: p });
           }}
         />
         </Part>
 
         <Part views={['ops']} view={view}>
-        <BedOccupancyPanel periods={periods} width="w7" />
+        <BedOccupancyPanel
+          periods={periods}
+          width="w7"
+          selectedUnitId={dashHighlight?.panel === 'occ' ? dashHighlight.key : null}
+          onSelect={(unit, metricId) => openRef('occ', unit, { unitId: unit, metricId, period: last, periods })}
+        />
         </Part>
 
         <Part views={['risk']} view={view}>
@@ -1191,28 +1373,55 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           qualityHidden={qualityHidden}
           qualityShown={qualityShown}
           satLast={satLast}
-          onOpen={(unitId, metricId) => setDataQuery({ unitId, metricId, period: last })}
+          selectedId={dashHighlight?.panel === 'quality' ? dashHighlight.key : null}
+          onOpen={(unitId, metricId) => openRef('quality', metricId, { unitId, metricId, period: last, periods })}
+          onSelectTotal={() =>
+            openRef('quality', 'total', {
+              unitId: 'ALL',
+              metricId: EVENT_DEFS[0].metric,
+              period: last,
+              periods,
+              items: EVENT_DEFS.map((e) => ({ unitId: e.unit, metricId: e.metric, label: e.label })),
+            })
+          }
+          onSelectSat={() => openRef('quality', 'satisfaction', { unitId: 'OPD2', metricId: 'satisfaction', period: last, periods })}
         />
         </Part>
 
         <Part views={['exec', 'risk']} view={view}>
-        <AlertPanel alerts={alerts} />
-        </Part>
-      </div>
-
-      {wardPicker ? (
-        <WardMetricPicker
-          unitName={wardPicker.unitName}
-          period={last}
-          options={wardPicker.options}
-          onClose={() => setWardPicker(null)}
-          onPick={(metricId) => {
-            const pick = wardPicker;
-            setWardPicker(null);
-            setDataQuery({ unitId: pick.unitId, metricId, period: last });
+        <AlertPanel
+          alerts={alerts}
+          selectedTitle={dashHighlight?.panel === 'alert' ? dashHighlight.key : null}
+          onSelect={(alert) => {
+            switch (alert.id) {
+              case 'conflicts-block':
+              case 'w4-definition':
+              case 'rate-missing':
+              case 'pending':
+                setDashHighlight({ panel: 'alert', key: alert.id });
+                onNavigatePage?.('quality');
+                break;
+              case 'icu-decimal':
+                openRef('alert', alert.id, { unitId: 'ICU', metricId: 'ward_bed_days', period: '2026-07' });
+                break;
+              case 'zero-discharge': {
+                const u = zeroDischarge('W5') > 0 ? 'W5' : 'W6';
+                openRef('alert', alert.id, { unitId: u, metricId: 'discharge', period: last, periods });
+                break;
+              }
+              case 'icu-missing':
+                openRef('alert', alert.id, { unitId: 'ICU', metricId: firstMissingIcuMetric, period: META.coverageEnd });
+                break;
+              case 'sat-mixed':
+                openRef('alert', alert.id, { unitId: 'OPD2', metricId: 'satisfaction', period: last, periods });
+                break;
+              default:
+                break;
+            }
           }}
         />
-      ) : null}
+        </Part>
+      </div>
 
       {dataQuery ? (
         <DataTableModal query={dataQuery} role={role} threshold={threshold} onClose={() => setDataQuery(null)} />

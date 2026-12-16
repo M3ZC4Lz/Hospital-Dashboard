@@ -9,10 +9,13 @@ interface Props {
   qualityHidden: boolean;
   qualityShown: { text: string; suppressed: boolean };
   satLast: number | null;
+  selectedId?: string | null;
   onOpen: (unitId: string, metricId: string) => void;
+  onSelectTotal?: () => void;
+  onSelectSat?: () => void;
 }
 
-export function QualityPanel({ periods, threshold, qualityHidden, qualityShown, satLast, onOpen }: Props) {
+export function QualityPanel({ periods, threshold, qualityHidden, qualityShown, satLast, selectedId, onOpen, onSelectTotal, onSelectSat }: Props) {
   const satValues = periods
     .map((p) => cell('OPD2', 'satisfaction', p)?.[3])
     .filter((v): v is number => v !== null && v !== undefined);
@@ -31,7 +34,20 @@ export function QualityPanel({ periods, threshold, qualityHidden, qualityShown, 
         </div>
       ) : (
         <>
-          <div className="quality-total">
+          <div
+            className={`quality-total clickable${selectedId === 'total' ? ' selected' : ''}`}
+            role="button"
+            tabIndex={0}
+            aria-pressed={selectedId === 'total'}
+            title="เปิดตารางข้อมูล"
+            onClick={() => onSelectTotal?.()}
+            onKeyDown={(ev) => {
+              if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault();
+                onSelectTotal?.();
+              }
+            }}
+          >
             <span>เหตุการณ์ที่รายงาน (6 ประเภท)</span>
             <b>{qualityShown.text}</b>
             <em>{qualityShown.text === 'ปกปิด' ? 'มีค่าปกปิดอยู่' : 'ครั้ง'}</em>
@@ -46,9 +62,10 @@ export function QualityPanel({ periods, threshold, qualityHidden, qualityShown, 
               return (
                 <div
                   key={e.metric}
-                  className="quality-item clickable"
+                  className={`quality-item clickable${selectedId === e.metric ? ' selected' : ''}`}
                   role="button"
                   tabIndex={0}
+                  aria-pressed={selectedId === e.metric}
                   title="เปิดตารางข้อมูล"
                   onClick={open}
                   onKeyDown={(ev) => {
@@ -67,7 +84,20 @@ export function QualityPanel({ periods, threshold, qualityHidden, qualityShown, 
         </>
       )}
       <div className="subhead">ความพึงพอใจ OPD 2 (ตามที่รายงาน)</div>
-      <div className="sat-row">
+      <div
+        className={`sat-row clickable${selectedId === 'satisfaction' ? ' selected' : ''}`}
+        role="button"
+        tabIndex={0}
+        aria-pressed={selectedId === 'satisfaction'}
+        title="เปิดตารางข้อมูล"
+        onClick={() => onSelectSat?.()}
+        onKeyDown={(ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            onSelectSat?.();
+          }
+        }}
+      >
         <b>{satLast === null ? '—' : nf(satLast, 2)}</b>
         {satMixed ? (
           <span className="badge pending">หน่วยไม่ตรงกัน · รอตรวจสอบ</span>

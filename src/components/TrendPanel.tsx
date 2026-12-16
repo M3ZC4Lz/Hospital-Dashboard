@@ -24,12 +24,14 @@ interface Props {
   trend: TrendSeries[];
   periods: string[];
   selectedPeriod: string | null;
+  selectedPoint?: { period: string; seriesIndex?: number } | string | null;
   selectedRow: TrendRow | undefined;
   threshold: number;
   onMetricChange: (id: string) => void;
   onUnitChange: (id: string) => void;
   onCompareChange: (v: boolean) => void;
   onSelectPeriod: (period: string) => void;
+  onSelectPoint?: (period: string, seriesIndex: number) => void;
   effectiveUnitShort: (id: string) => string;
 }
 
@@ -44,12 +46,14 @@ export function TrendPanel({
   trend,
   periods,
   selectedPeriod,
+  selectedPoint,
   selectedRow,
   threshold,
   onMetricChange,
   onUnitChange,
   onCompareChange,
   onSelectPeriod,
+  onSelectPoint,
   effectiveUnitShort,
 }: Props) {
   return (
@@ -101,8 +105,9 @@ export function TrendPanel({
                 <TrendChart
                   series={trend}
                   periods={periods}
-                  selected={selectedPeriod}
+                  selected={selectedPoint ?? selectedPeriod}
                   onSelect={onSelectPeriod}
+                  onSelectPoint={onSelectPoint}
                   formatValue={(v) => nf(v)}
                   label={`แนวโน้ม ${metric.name} ของ ${unit.name}`}
                 />
@@ -122,6 +127,7 @@ export function TrendPanel({
                 caption={`${metric.name} · ${unit.short}`}
                 columns={['ช่วงเวลา', 'ค่า', 'หน่วย', 'สถานะ']}
                 highlight={selectedPeriod ?? undefined}
+                onSelectRow={onSelectPeriod}
                 rows={trend[0].points.map((p) => ({
                   key: p.period,
                   cells: [periodLabel(p.period), display(metric, p.value, p.status, threshold).text, metric.unit, statusLabel(p.status)],

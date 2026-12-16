@@ -20,7 +20,15 @@ interface Step {
 }
 
 /** องค์ประกอบหรือการเปลี่ยนแปลงของวันนอนแบบ waterfall */
-export function WaterfallPanel({ periods }: { periods: string[] }) {
+export function WaterfallPanel({
+  periods,
+  selectedId,
+  onSelect,
+}: {
+  periods: string[];
+  selectedId?: string | null;
+  onSelect?: (id: string) => void;
+}) {
   const first = periods[0];
   const last = periods[periods.length - 1];
   const single = first === last;
@@ -111,7 +119,7 @@ export function WaterfallPanel({ periods }: { periods: string[] }) {
         <svg
           className="waterfall"
           viewBox={`0 0 ${W} ${H}`}
-          role="img"
+          role={onSelect ? 'group' : 'img'}
           aria-label={`${title}: เริ่ม ${nf(startValue)} วัน รวม ${nf(endValue)} วัน`}
           preserveAspectRatio="xMidYMid meet"
         >
@@ -148,7 +156,31 @@ export function WaterfallPanel({ periods }: { periods: string[] }) {
                     className="wf-connector"
                   />
                 ) : null}
-                <rect x={x0} y={top} width={barW} height={height} fill={fill} rx={2}>
+                <rect
+                  x={x0}
+                  y={top}
+                  width={barW}
+                  height={Math.max(height, 2)}
+                  fill={fill}
+                  rx={2}
+                  className={`wf-bar${selectedId === s.id ? ' selected' : ''}`}
+                  role={onSelect ? 'button' : undefined}
+                  tabIndex={onSelect ? 0 : undefined}
+                  aria-label={`${s.label}: ${labelText} วัน`}
+                  aria-pressed={onSelect ? selectedId === s.id : undefined}
+                  style={onSelect ? { cursor: 'pointer' } : undefined}
+                  onClick={onSelect ? () => onSelect(s.id) : undefined}
+                  onKeyDown={
+                    onSelect
+                      ? (e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onSelect(s.id);
+                          }
+                        }
+                      : undefined
+                  }
+                >
                   <title>{`${s.label}: ${labelText} วัน`}</title>
                 </rect>
                 <text x={cx} y={Math.max(top - 7, 12)} className="wf-value" textAnchor="middle">{labelText}</text>
@@ -164,6 +196,8 @@ export function WaterfallPanel({ periods }: { periods: string[] }) {
             open
             caption={title}
             columns={['รายการ', 'ค่า (วัน)', 'ยอดสะสม (วัน)']}
+            highlight={selectedId ?? undefined}
+            onSelectRow={onSelect}
             rows={steps.map((s) => ({
               key: s.id,
               cells: [

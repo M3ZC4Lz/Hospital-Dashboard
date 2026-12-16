@@ -361,6 +361,7 @@ export default function App() {
                 threshold={threshold}
                 presenting={presenting}
                 togglePresenting={() => setPresenting((v) => !v)}
+                onNavigatePage={(p) => setPage(p)}
               />
             ) : null}
             {page === 'report' ? <Report /> : null}

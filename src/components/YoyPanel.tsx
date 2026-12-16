@@ -13,7 +13,9 @@ interface Props {
   unitShort: string;
   metricName: string;
   selectedPeriod: string | null;
+  selectedPoint?: { id: string; kind?: 'current' | 'previous' } | string | null;
   onSelect: (period: string) => void;
+  onSelectPoint?: (period: string, kind: 'current' | 'previous') => void;
 }
 
 export function YoyPanel({
@@ -26,7 +28,9 @@ export function YoyPanel({
   unitShort,
   metricName,
   selectedPeriod,
+  selectedPoint,
   onSelect,
+  onSelectPoint,
 }: Props) {
   const currentYearLabel = `พ.ศ. ${Number(periods[0].slice(0, 4)) + 543}`;
   const previousYearLabel = `พ.ศ. ${Number(prevFirst.slice(0, 4)) + 543}`;
@@ -49,8 +53,9 @@ export function YoyPanel({
               }))}
               currentLabel={currentYearLabel}
               previousLabel={previousYearLabel}
-              selected={selectedPeriod}
+              selected={selectedPoint ?? selectedPeriod}
               onSelect={onSelect}
+              onSelectPoint={onSelectPoint}
               formatValue={(v) => nf(v)}
               label={`เปรียบเทียบ ${metricName} ระหว่างปีปัจจุบันกับปีก่อน`}
             />
@@ -61,6 +66,7 @@ export function YoyPanel({
               caption={`${metricName} · ${unitShort}`}
               columns={['เดือน', previousYearLabel, currentYearLabel]}
               highlight={selectedPeriod ?? undefined}
+              onSelectRow={onSelect}
               rows={periods.map((p, i) => ({
                 key: p,
                 cells: [

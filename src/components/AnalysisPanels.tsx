@@ -37,7 +37,7 @@ export function rateRows(
   defs: RateDef[],
   periods: string[],
   role: RoleId,
-  onOpen: (metricId: string, unitId: string) => void,
+  onOpen: (metricId: string, unitId: string, unitIds: string[]) => void,
 ): RateRowView[] {
   return defs
     .filter((def) => rateVisible(role, def))
@@ -58,7 +58,7 @@ export function rateRows(
         smallN: v.smallN,
         definitionStatus: def.definitionStatus,
         definitionNote: def.definitionNote,
-        onClick: () => onOpen(def.openMetric, def.units[0]),
+        onClick: () => onOpen(def.openMetric, def.units[0], def.units),
       } satisfies RateRowView;
     });
 }
@@ -69,7 +69,7 @@ function formatRate(row: RateRowView): string {
 }
 
 /** รายการอัตราพร้อมแถบเทียบ ตัวตั้ง/ตัวหาร และเกณฑ์เป้าหมาย */
-export function RateList({ rows, compact }: { rows: RateRowView[]; compact?: boolean }) {
+export function RateList({ rows, compact, selectedId }: { rows: RateRowView[]; compact?: boolean; selectedId?: string | null }) {
   const [sort, setSort] = useState<RateSort>('priority');
   // แถวที่ไม่มีเป้าหมายใช้สเกลร่วมกัน ส่วนแถวมีเป้าหมายใช้ 2 เท่าของเป้า เพื่อให้ขีดเป้าหมายอยู่กลางแถบเสมอ
   const fallbackMax = Math.max(1, ...rows.map((r) => (r.target === null ? r.value ?? 0 : 0)));
@@ -108,8 +108,9 @@ export function RateList({ rows, compact }: { rows: RateRowView[]; compact?: boo
         <button
           type="button"
           key={row.id}
-          className={`rate-row${row.passes === false ? ' failing' : ''}`}
+          className={`rate-row${row.passes === false ? ' failing' : ''}${selectedId === row.id ? ' selected' : ''}`}
           role="listitem"
+          aria-pressed={selectedId === row.id}
           onClick={row.onClick}
           title={`${row.label} · ${row.formula} — ${row.definitionNote}`}
         >
@@ -152,6 +153,7 @@ export function RateGroupPanel({
   group,
   periods,
   role,
+  selectedId,
   onOpen,
   width = 'w7',
   chip,
@@ -159,7 +161,8 @@ export function RateGroupPanel({
   group: RateGroup;
   periods: string[];
   role: RoleId;
-  onOpen: (metricId: string, unitId: string) => void;
+  selectedId?: string | null;
+  onOpen: (metricId: string, unitId: string, unitIds: string[]) => void;
   width?: 'w5' | 'w6' | 'w7';
   chip?: string;
 }) {
@@ -171,7 +174,7 @@ export function RateGroupPanel({
         th={RATE_GROUP_LABEL[group]}
         right={<span className="panel-chip">{chip ?? 'ช่วงที่เลือก'}</span>}
       />
-      <RateList rows={rows} />
+      <RateList rows={rows} selectedId={selectedId} />
       <p className="caption">
         อัตรา = ตัวตั้ง ÷ ตัวหาร · “—” คือคำนวณไม่ได้ ไม่ใช่ศูนย์ · ขีดดำ = เกณฑ์เป้าหมาย
         {pending ? ` · ${pending} อัตรารอยืนยันนิยาม` : ''}
@@ -183,9 +186,13 @@ export function RateGroupPanel({
 export function BedOccupancyPanel({
   periods,
   width = 'w5',
+  selectedUnitId,
+  onSelect,
 }: {
   periods: string[];
   width?: 'w5' | 'w6' | 'w7';
+  selectedUnitId?: string | null;
+  onSelect?: (unitId: string, metricId: string) => void;
 }) {
   const rows = occupancyRows(periods);
   const known = rows.filter((r) => r.value !== null);
@@ -199,7 +206,15 @@ export function BedOccupancyPanel({
       {known.length ? (
         <div className="occupancy-list" role="list">
           {known.map((row) => (
-            <div key={row.unit} className="occupancy-row" role="listitem">
+            <button
+              type="button"
+              key={row.unit}
+              className={`occupancy-row${selectedUnitId === row.unit ? ' selected' : ''}`}
+              role="listitem"
+              aria-pressed={selectedUnitId === row.unit}
+              title="เปิดตารางข้อมูล"
+              onClick={() => onSelect?.(row.unit, row.unit === 'ICU' ? 'icu_bed_days' : 'ward_bed_days')}
+            >
               <span>{row.label}</span>
               <span className="occupancy-track">
                 <i style={{ width: `${Math.min(row.value ?? 0, 100)}%` }} />
@@ -208,7 +223,7 @@ export function BedOccupancyPanel({
               <em>
                 {nf(row.bedDays)} วันนอน ÷ ({nf(row.beds)} เตียง × {nf(row.bedCapacity)} วัน)
               </em>
-            </div>
+            </button>
           ))}
         </div>
       ) : null}
@@ -233,6 +248,7 @@ export function SeasonalityPanel({
   unitShort,
   metricId,
   metricName,
+  selected,
   onSelect,
 }: {
   periods: string[];
@@ -240,6 +256,7 @@ export function SeasonalityPanel({
   unitShort: string;
   metricId: string;
   metricName: string;
+  selected?: { rowId: string; colId: string } | null;
   onSelect: (period: string) => void;
 }) {
   const years = Array.from(new Set(periods.map((p) => p.slice(0, 4)))).sort();
@@ -259,6 +276,7 @@ export function SeasonalityPanel({
             rows={rows}
             columns={columns}
             valueFor={(yearId, monthId) => cell(unitId, metricId, `${yearId}-${monthId}`)?.[3] ?? null}
+            selected={selected}
             onSelect={(yearId, monthId) => onSelect(`${yearId}-${monthId}`)}
             formatValue={(v) => nf(v)}
             label={`${metricName} ของ ${unitShort} รายเดือนและรายปี`}
@@ -269,6 +287,8 @@ export function SeasonalityPanel({
             open
             caption={`${metricName} · ${unitShort}`}
             columns={['ปี', ...TH_MONTHS_SHORT]}
+            highlight={selected?.rowId}
+            onSelectRow={(yearId) => onSelect(`${yearId}-${(periods[periods.length - 1]?.slice(5) ?? '10')}`)}
             rows={rows.map((r) => ({
               key: r.id,
               cells: [
