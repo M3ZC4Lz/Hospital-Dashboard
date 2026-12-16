@@ -38,8 +38,10 @@ import {
   PRESET_H,
   PRESET_W,
   clamp,
+  cloneWidget,
   defaultWidgets,
   encodeLayout,
+  insertAfterWidget,
   isLegacyLandscape,
   loadPage,
   loadPages,
@@ -66,6 +68,8 @@ import type {
   SourceTarget,
   Widget,
 } from './builder/presets';
+import { popSnapshot, pushSnapshot } from '../lib/builderHistory';
+import type { BuilderSnapshot } from '../lib/builderHistory';
 import { WidgetBody } from './builder/WidgetBody';
 
 export default function Builder({ role, threshold }: { role: RoleId; threshold: number }) {
@@ -121,10 +125,22 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
   const [snapOn, setSnapOn] = useState(true);
   const [guides, setGuides] = useState<Guides>(NO_GUIDES);
   const widgetsRef = useRef<Widget[]>(widgets);
+  const pagesRef = useRef<BuilderPage[]>(pages);
+  const activePageIdRef = useRef(activePageId);
+  const clipboardRef = useRef<Widget | null>(null);
+  const pendingHistoryRef = useRef<BuilderSnapshot | null>(null);
+  const [past, setPast] = useState<BuilderSnapshot[]>([]);
+  const [future, setFuture] = useState<BuilderSnapshot[]>([]);
 
   useEffect(() => {
     widgetsRef.current = widgets;
   }, [widgets]);
+  useEffect(() => {
+    pagesRef.current = pages;
+  }, [pages]);
+  useEffect(() => {
+    activePageIdRef.current = activePageId;
+  }, [activePageId]);
   const [source, setSource] = useState<SourceTarget | null>(readTableQuery);
   const [activeFocus, setActiveFocus] = useState<{ widgetId: string; key: string } | null>(null);
 
@@ -189,17 +205,14 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
   }, [shared]);
 
   useEffect(() => {
-    if (!source) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSource(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [source]);
-
-  useEffect(() => {
     if (!interaction) return;
     const onMove = (e: PointerEvent) => {
+      if (pendingHistoryRef.current) {
+        const snapshot = pendingHistoryRef.current;
+        pendingHistoryRef.current = null;
+        setPast((p) => pushSnapshot(p, snapshot));
+        setFuture([]);
+      }
       const dx = ((e.clientX - interaction.startX) / interaction.cw) * 100;
       const dy = ((e.clientY - interaction.startY) / interaction.ch) * 100;
       const useSnap = snapOn && !e.altKey;
@@ -224,6 +237,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
       );
     };
     const onUp = () => {
+      pendingHistoryRef.current = null;
       setInteraction(null);
       setGuides(NO_GUIDES);
     };
@@ -294,7 +308,48 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
     window.setTimeout(() => setToast(''), 3200);
   };
 
+  const clearPageSelection = () => {
+    setSelectedId(null);
+    setEditingId(null);
+    setInteraction(null);
+    setActiveFocus(null);
+  };
+
+  const recordHistory = () => {
+    setPast((p) =>
+      pushSnapshot(p, { pages: pagesRef.current, activePageId: activePageIdRef.current }),
+    );
+    setFuture([]);
+  };
+
+  const undo = () => {
+    const { snapshot, rest } = popSnapshot(past);
+    if (!snapshot) return;
+    setFuture((f) =>
+      pushSnapshot(f, { pages: pagesRef.current, activePageId: activePageIdRef.current }),
+    );
+    setPast(rest);
+    setPages(snapshot.pages);
+    setActivePageId(snapshot.activePageId);
+    clearPageSelection();
+    showToast('ย้อนกลับแล้ว');
+  };
+
+  const redo = () => {
+    const { snapshot, rest } = popSnapshot(future);
+    if (!snapshot) return;
+    setPast((p) =>
+      pushSnapshot(p, { pages: pagesRef.current, activePageId: activePageIdRef.current }),
+    );
+    setFuture(rest);
+    setPages(snapshot.pages);
+    setActivePageId(snapshot.activePageId);
+    clearPageSelection();
+    showToast('ทำซ้ำแล้ว');
+  };
+
   const arrangePage = () => {
+    recordHistory();
     setWidgets((prev) => presetLayout(prev, page.orientation, page.paper === 'A5', arrangeMode));
     showToast(`จัดหน้ากระดาษแบบ “${ARRANGE_LABEL[arrangeMode]}” แนว${page.orientation === 'portrait' ? 'ตั้ง' : 'นอน'}แล้ว`);
   };
@@ -304,6 +359,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
     const wasPreset = sameLayout(widgets, presetLayout(widgets, page.orientation, compact));
     setPage((p) => ({ ...p, orientation: next }));
     if (wasPreset) {
+      recordHistory();
       setWidgets((prev) => presetLayout(prev, next, compact));
       showToast(`สลับเป็นแนว${next === 'portrait' ? 'ตั้ง' : 'นอน'} และจัดหน้ากระดาษให้แล้ว`);
     } else {
@@ -318,6 +374,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
     );
     setPage((p) => ({ ...p, paper: next }));
     if (wasPreset) {
+      recordHistory();
       setWidgets((prev) => presetLayout(prev, page.orientation, next === 'A5'));
       showToast(`เปลี่ยนเป็นกระดาษ ${next} และจัดหน้ากระดาษให้แล้ว`);
     } else {
@@ -416,6 +473,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
       denomId: kind === 'rate' ? denomId : undefined,
       accent: widgetAccent || undefined,
     };
+    recordHistory();
     setWidgets((prev) => (editingId ? prev.map((w) => (w.id === editingId ? draft : w)) : [...prev, draft]));
     setSelectedId(draft.id);
     setFormError('');
@@ -439,6 +497,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
     e.preventDefault();
     e.stopPropagation();
     const r = canvas.getBoundingClientRect();
+    pendingHistoryRef.current = { pages: pagesRef.current, activePageId: activePageIdRef.current };
     setSelectedId(w.id);
     setInteraction({
       id: w.id,
@@ -453,6 +512,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
   };
 
   const remove = (id: string) => {
+    recordHistory();
     setWidgets((prev) => prev.filter((w) => w.id !== id));
     if (editingId === id) setEditingId(null);
     if (selectedId === id) setSelectedId(null);
@@ -460,12 +520,16 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
   };
 
   const moveLayer = (id: string, dir: -1 | 1) => {
+    const i = widgetsRef.current.findIndex((w) => w.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= widgetsRef.current.length) return;
+    recordHistory();
     setWidgets((prev) => {
-      const i = prev.findIndex((w) => w.id === id);
-      const j = i + dir;
-      if (i < 0 || j < 0 || j >= prev.length) return prev;
+      const from = prev.findIndex((w) => w.id === id);
+      const to = from + dir;
+      if (from < 0 || to < 0 || to >= prev.length) return prev;
       const next = [...prev];
-      [next[i], next[j]] = [next[j], next[i]];
+      [next[from], next[to]] = [next[to], next[from]];
       return next;
     });
   };
@@ -475,6 +539,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
       showToast('เลือกองค์ประกอบก่อนจัดแนว');
       return;
     }
+    recordHistory();
     setWidgets((prev) =>
       prev.map((w) => {
         if (w.id !== selectedId) return w;
@@ -485,35 +550,100 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
   };
 
   const duplicate = (w: Widget) => {
-    const id = newId();
-    const layout = {
-      x: clamp(round(w.layout.x + 2), 0, 100 - w.layout.w),
-      y: clamp(round(w.layout.y + 2), 0, 100 - w.layout.h),
-      w: w.layout.w,
-      h: w.layout.h,
-    };
-    setWidgets((prev) => {
-      const i = prev.findIndex((x) => x.id === w.id);
-      const next = [...prev];
-      next.splice(i + 1, 0, { ...w, id, layout });
-      return next;
-    });
-    setSelectedId(id);
+    const clone = cloneWidget(w, widgetsRef.current);
+    recordHistory();
+    setWidgets((prev) => insertAfterWidget(prev, w.id, clone));
+    setSelectedId(clone.id);
     setActiveFocus(null);
+  };
+
+  const copySelected = () => {
+    if (!selectedWidget) return;
+    clipboardRef.current = structuredClone(selectedWidget);
+    showToast('คัดลอกองค์ประกอบแล้ว');
+  };
+
+  const cutSelected = () => {
+    if (!selectedWidget) return;
+    clipboardRef.current = structuredClone(selectedWidget);
+    remove(selectedWidget.id);
+    showToast('ตัดองค์ประกอบแล้ว');
+  };
+
+  const pasteClipboard = () => {
+    const source = clipboardRef.current;
+    if (!source) return;
+    const clone = cloneWidget(source, widgetsRef.current);
+    recordHistory();
+    setWidgets((prev) => insertAfterWidget(prev, selectedId, clone));
+    setSelectedId(clone.id);
+    setEditingId(null);
+    setActiveFocus(null);
+    showToast('วางองค์ประกอบแล้ว');
   };
 
   const paintSelected = (value: string) => {
     if (!selectedId) return;
+    recordHistory();
     setWidgets((prev) =>
       prev.map((w) => (w.id === selectedId ? { ...w, accent: value || undefined } : w)),
     );
   };
 
   useEffect(() => {
-    if (!selectedId) return;
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (source) {
+        if (e.key === 'Escape') setSource(null);
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (editingId) {
+          setEditingId(null);
+          setFormError('');
+          return;
+        }
+        if (selectedId) {
+          setSelectedId(null);
+          setActiveFocus(null);
+        }
+        return;
+      }
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (mod) {
+        if (key === 'c' || key === 'x' || key === 'd') {
+          if (!selectedWidget) return;
+          e.preventDefault();
+          if (key === 'c') copySelected();
+          else if (key === 'x') cutSelected();
+          else duplicate(selectedWidget);
+          return;
+        }
+        if (key === 'v') {
+          if (!clipboardRef.current) return;
+          e.preventDefault();
+          pasteClipboard();
+          return;
+        }
+        if (key === 'z') {
+          const canUndo = e.shiftKey ? future.length > 0 : past.length > 0;
+          if (!canUndo) return;
+          e.preventDefault();
+          if (e.shiftKey) redo();
+          else undo();
+          return;
+        }
+        if (key === 'y') {
+          if (future.length === 0) return;
+          e.preventDefault();
+          redo();
+          return;
+        }
+        return;
+      }
+      if (!selectedId) return;
       const step = e.shiftKey ? 2 : 0.5;
       const moves: Record<string, [number, number]> = {
         ArrowLeft: [-step, 0],
@@ -524,6 +654,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
       const move = moves[e.key];
       if (move) {
         e.preventDefault();
+        recordHistory();
         const [dx, dy] = move;
         setWidgets((prev) =>
           prev.map((w) => {
@@ -542,21 +673,35 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
-        setWidgets((prev) => prev.filter((w) => w.id !== selectedId));
-        setEditingId(null);
-        setSelectedId(null);
+        remove(selectedId);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, activePageId]);
+  }, [selectedId, selectedWidget, editingId, source, past, future, activePageId]);
 
-  const clearPageSelection = () => {
-    setSelectedId(null);
-    setEditingId(null);
-    setInteraction(null);
-  };
+  useEffect(() => {
+    if (!selectedId || source) return;
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('.builder-widget')) return;
+      if (
+        target.closest(
+          'button, a, input, textarea, select, label, [role="toolbar"], [role="button"], .modal, .modal-backdrop, .toast',
+        )
+      ) {
+        return;
+      }
+      setSelectedId(null);
+      setEditingId(null);
+      setInteraction(null);
+      setActiveFocus(null);
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [selectedId, source]);
 
   const switchPage = (id: string) => {
     if (id === activePageId) return;
@@ -565,6 +710,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
   };
 
   const addPage = () => {
+    recordHistory();
     const id = newPageId();
     const name = nextPageName(pages);
     setPages((prev) => [...prev, { id, name, widgets: [] }]);
@@ -576,6 +722,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
   const addTemplatePage = (templateId: string) => {
     const tpl = LAYOUT_TEMPLATES.find((t) => t.id === templateId);
     if (!tpl) return;
+    recordHistory();
     const id = newPageId();
     const widgets = presetLayout(tpl.build(), page.orientation, page.paper === 'A5', arrangeMode);
     setPages((prev) => [...prev, { id, name: tpl.name, widgets }]);
@@ -587,6 +734,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
   const removePage = () => {
     if (pages.length <= 1) return;
     if (!window.confirm(`ลบ “${activePage.name}” และองค์ประกอบทั้งหมดในหน้านี้?`)) return;
+    recordHistory();
     const index = pages.findIndex((p) => p.id === activePageId);
     const next = pages.filter((p) => p.id !== activePageId);
     setPages(next);
@@ -596,6 +744,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
   };
 
   const resetAll = () => {
+    recordHistory();
     const firstPage: BuilderPage = { id: 'page-1', name: 'หน้า 1', widgets: defaultWidgets() };
     setPages([firstPage]);
     setActivePageId(firstPage.id);
@@ -1276,7 +1425,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
               </select>
             </label>
             <button type="button" className="btn small" onClick={arrangePage}>จัดหน้าให้พอดี</button>
-            <span className="paper-tools-hint">ลากย้าย/ปรับขนาด · ลูกศรขยับ · Alt ปิดจัดแนว</span>
+            <span className="paper-tools-hint">ลากย้าย/ปรับขนาด · ลูกศรขยับ · Alt ปิดจัดแนว · Ctrl+C/V · คลิกพื้นที่ว่างเพื่อยกเลิกเลือก</span>
           </div>
 
           <div className="align-bar" role="toolbar" aria-label="จัดแนวองค์ประกอบที่เลือก">
@@ -1367,12 +1516,7 @@ export default function Builder({ role, threshold }: { role: RoleId; threshold: 
                   </header>
                 ) : null}
 
-                <div
-                  className="paper-canvas"
-                  onPointerDown={(e) => {
-                    if (e.target === e.currentTarget) setSelectedId(null);
-                  }}
-                >
+                <div className="paper-canvas">
                   <div className="paper-axis axis-v" aria-hidden="true" />
                   <div className="paper-axis axis-h" aria-hidden="true" />
                   {p.id === activePageId

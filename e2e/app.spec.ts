@@ -333,3 +333,91 @@ test('คลิกองค์ประกอบกราฟใน Builder เ�
   await expect(page.locator('.modal')).toBeVisible();
   await expect(donutWidget.locator('.donut-row.selected')).toHaveCount(1);
 });
+
+test('Builder ใช้คีย์ลัดคัดลอก วาง ตัด ทำสำเนา และย้อนกลับได้', async ({ page }) => {
+  await login(page);
+  await page.goto('/?page=builder');
+  await page.waitForLoadState('networkidle');
+
+  const widgets = page.locator('.paper.is-active .builder-widget');
+  const selected = page.locator('.paper.is-active .builder-widget.selected');
+  const initial = await widgets.count();
+
+  const selectFirst = async () => {
+    await widgets.last().locator('.widget-head .widget-title').click();
+    await expect(selected).toHaveCount(1);
+  };
+
+  await selectFirst();
+  await page.keyboard.press('ControlOrMeta+C');
+  await page.keyboard.press('ControlOrMeta+V');
+  await expect(widgets).toHaveCount(initial + 1);
+  await expect(selected).toHaveCount(1);
+
+  await page.keyboard.press('ControlOrMeta+D');
+  await expect(widgets).toHaveCount(initial + 2);
+  await expect(selected).toHaveCount(1);
+
+  await page.keyboard.press('ControlOrMeta+X');
+  await expect(widgets).toHaveCount(initial + 1);
+  await expect(selected).toHaveCount(0);
+
+  await page.keyboard.press('ControlOrMeta+V');
+  await expect(widgets).toHaveCount(initial + 2);
+  await expect(selected).toHaveCount(1);
+
+  await page.keyboard.press('ControlOrMeta+Z');
+  await expect(widgets).toHaveCount(initial + 1);
+  await page.keyboard.press('ControlOrMeta+Shift+Z');
+  await expect(widgets).toHaveCount(initial + 2);
+
+  await selectFirst();
+  await page.keyboard.press('ControlOrMeta+C');
+  await page.getByRole('button', { name: '+ เพิ่มหน้า' }).click();
+  await expect(widgets).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+V');
+  await expect(widgets).toHaveCount(1);
+  await expect(selected).toHaveCount(1);
+
+  await page.keyboard.press('Escape');
+  await expect(selected).toHaveCount(0);
+});
+
+test('Builder ยกเลิกการเลือกด้วยการคลิกพื้นที่ว่าง Escape และไม่แย่งคีย์ในช่องกรอก', async ({ page }) => {
+  await login(page);
+  await page.goto('/?page=builder');
+  await page.waitForLoadState('networkidle');
+
+  const widgets = page.locator('.paper.is-active .builder-widget');
+  const selected = page.locator('.paper.is-active .builder-widget.selected');
+  const initial = await widgets.count();
+
+  const titleInput = page
+    .locator('.builder-side label.field')
+    .filter({ hasText: 'ชื่อที่แสดง (ไม่บังคับ)' })
+    .locator('input');
+  await titleInput.click();
+  await page.keyboard.press('ControlOrMeta+C');
+  await expect(widgets).toHaveCount(initial);
+  await expect(page.locator('.toast')).toHaveCount(0);
+
+  await widgets.first().locator('.widget-head .widget-title').click();
+  await expect(selected).toHaveCount(1);
+  const canvas = page.locator('.paper.is-active .paper-canvas');
+  const box = await canvas.boundingBox();
+  await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height - 4);
+  await expect(selected).toHaveCount(0);
+
+  await widgets.first().locator('.widget-head .widget-title').click();
+  await expect(selected).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(selected).toHaveCount(0);
+
+  await widgets.first().locator('.widget-head .widget-title').click();
+  await expect(selected).toHaveCount(1);
+  await widgets.first().getByRole('button', { name: 'เปิดตารางข้อมูล' }).click();
+  await expect(page.locator('.modal')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.modal')).toHaveCount(0);
+  await expect(selected).toHaveCount(1);
+});

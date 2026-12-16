@@ -184,6 +184,31 @@ export function newId(): string {
   return `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function layoutsOverlap(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+/** สร้างสำเนาองค์ประกอบพร้อม id ใหม่และเลื่อนตำแหน่งหลบองค์ประกอบอื่น */
+export function cloneWidget(source: Widget, existing: Widget[]): Widget {
+  const others = existing.filter((w) => w.id !== source.id);
+  const { w, h } = source.layout;
+  let layout = source.layout;
+  for (let attempt = 1; attempt <= 10; attempt += 1) {
+    const ox = round(clamp(source.layout.x + 2 * attempt, 0, 100 - w));
+    const oy = round(clamp(source.layout.y + 2 * attempt, 0, 100 - h));
+    layout = { x: ox, y: oy, w, h };
+    if (!others.some((other) => layoutsOverlap(layout, other.layout))) break;
+  }
+  return { ...source, id: newId(), layout: { ...layout } };
+}
+
+export function insertAfterWidget(prev: Widget[], afterId: string | null, widget: Widget): Widget[] {
+  const i = afterId ? prev.findIndex((w) => w.id === afterId) : -1;
+  const next = [...prev];
+  next.splice(i < 0 ? next.length : i + 1, 0, widget);
+  return next;
+}
+
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }

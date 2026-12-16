@@ -24,6 +24,7 @@ export function useModalFocus(ref: RefObject<HTMLElement | null>, onClose: () =>
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         closeRef.current();
         return;
       }
