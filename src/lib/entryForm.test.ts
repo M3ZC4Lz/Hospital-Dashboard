@@ -49,8 +49,10 @@ describe('isPeriodEditable', () => {
     expect(isPeriodEditable('nurse', '2026-09', today)).toBe(false);
     expect(isPeriodEditable('nurse', '2026-12', today)).toBe(false);
   });
-  test('data edits any non-future period', () => {
+  test('data edits any period including next year', () => {
     expect(isPeriodEditable('data', '2026-01', today)).toBe(true);
-    expect(isPeriodEditable('data', '2026-12', today)).toBe(false);
+    expect(isPeriodEditable('data', '2026-12', today)).toBe(true);
+    expect(isPeriodEditable('data', '2027-01', today)).toBe(true);
+    expect(isPeriodEditable('data', '2028-10', today)).toBe(true);
   });
 });

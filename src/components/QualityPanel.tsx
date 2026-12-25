@@ -57,7 +57,10 @@ export function QualityPanel({ periods, threshold, qualityHidden, qualityShown, 
               const vals = periods
                 .map((p) => cell(e.unit, e.metric, p)?.[3])
                 .filter((v): v is number => v !== null && v !== undefined);
-              const shown = aggregateDisplay(METRIC_MAP.get(e.metric)!, vals, threshold);
+              const metricDef = METRIC_MAP.get(e.metric);
+              const shown = metricDef
+                ? aggregateDisplay(metricDef, vals, threshold)
+                : { text: '—', suppressed: false };
               const open = () => onOpen(e.unit, e.metric);
               return (
                 <div

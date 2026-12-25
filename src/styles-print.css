@@ -35,7 +35,6 @@
   .topbar,
   .no-print,
   .filters,
-  .card-controls,
   .saved-controls,
   .explorer-controls,
   .explorer-row,
@@ -96,6 +95,7 @@
   }
 
   .footer {
+    display: flex;
     margin-top: 16px;
   }
 

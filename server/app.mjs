@@ -329,7 +329,12 @@ function periodsFor(db) {
 
 function recordsFor(db, user, query) {
   const metaRow = db.prepare("SELECT value FROM kv WHERE key = 'meta'").get();
-  const defaultYear = metaRow ? JSON.parse(metaRow.value).coverageEnd.slice(0, 4) : '2026';
+  const latestPeriod = db.prepare('SELECT MAX(period) AS p FROM cells').get()?.p;
+  const defaultYear = latestPeriod
+    ? latestPeriod.slice(0, 4)
+    : metaRow
+      ? JSON.parse(metaRow.value).coverageEnd.slice(0, 4)
+      : '2026';
   const from = query.get('from') ?? `${defaultYear}-01`;
   const to = query.get('to') ?? `${defaultYear}-12`;
   if (!/^\d{4}-\d{2}$/.test(from) || !/^\d{4}-\d{2}$/.test(to)) return fail(400, 'ช่วงงวดต้องเป็น YYYY-MM');
@@ -588,6 +593,8 @@ function putEntries(db, user, body) {
         decide.run(c.key, 'primary', user.user, 'แก้ไขโดยหน่วยงาน', now);
       }
     }
+    // งวดใหม่ (เช่น ปีถัดไป) ต้องมีแถวสถานะล็อกทันทีที่บันทึกครั้งแรก
+    db.prepare('INSERT OR IGNORE INTO periods (period, locked) VALUES (?, 0)').run(period);
     if (stale.length) {
       db.exec('ROLLBACK');
       const needsVersion = stale.some((item) => item.reason === 'version_required');

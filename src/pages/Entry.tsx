@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiFetch, ApiError } from '../lib/api';
 import {
+  cachedApiGet,
+  invalidateAfterEntrySave,
+  invalidateAfterPeriodLock,
+  invalidateApiCache,
+} from '../lib/apiCache';
+import {
   buildEntryPayload,
   ENTRY_FLAG_LABEL,
   entryProgress,
@@ -13,8 +19,10 @@ import {
   DATA,
   METRIC_MAP,
   MONTHLY_2026,
+  TH_MONTHS,
   metricsForUnit,
   periodLabel,
+  periodRange,
   shiftPeriod,
 } from '../lib/model';
 import type { Metric, RoleId } from '../lib/model';
@@ -88,12 +96,15 @@ export default function Entry({ role, allowedUnits }: Props) {
   const defaultUnit = unitIds.includes('W5') ? 'W5' : unitIds[0] ?? 'W5';
 
   const [tab, setTab] = useState<Tab>('form');
+  const [focusMetric] = useState(
+    () => new URLSearchParams(window.location.search).get('metric') ?? '',
+  );
   const [periods, setPeriods] = useState<PeriodInfo[]>(
     MONTHLY_2026.map((period) => ({ period, locked: 0 })),
   );
   const [period, setPeriod] = useState(() => {
     const q = new URLSearchParams(window.location.search).get('period');
-    if (q && /^\d{4}-\d{2}$/.test(q) && q <= currentPeriod()) return q;
+    if (q && /^\d{4}-\d{2}$/.test(q) && (role === 'data' || q <= currentPeriod())) return q;
     // พยาบาลเริ่มที่งวดก่อนหน้า (งวดที่ต้องส่ง) ผู้ดูแลข้อมูลเริ่มที่งวดล่าสุดที่มีข้อมูล
     return role === 'nurse' ? previousPeriod() : LAST_COVERED;
   });
@@ -129,7 +140,24 @@ export default function Entry({ role, allowedUnits }: Props) {
   }, [metrics]);
 
   const periodInfo = periods.find((p) => p.period === period);
-  const entryPeriods = periods.filter((p) => p.period >= `${DATA.meta.coverageStart.slice(0, 4)}-01`);
+  const periodYear = period.slice(0, 4);
+  const periodMonth = period.slice(5, 7);
+  // ปีที่เลือกได้ = ปีที่มีข้อมูล + ปีปัจจุบัน + ปีล่วงหน้า 3 ปี (เฉพาะผู้รับผิดชอบข้อมูล)
+  const yearOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of periods) set.add(p.period.slice(0, 4));
+    const curYear = Number(currentPeriod().slice(0, 4));
+    set.add(String(curYear));
+    set.add(periodYear);
+    if (role === 'data') {
+      for (let i = 1; i <= 3; i += 1) set.add(String(curYear + i));
+    }
+    return [...set].sort();
+  }, [periods, role, periodYear]);
+  const monthOptions = useMemo(
+    () => periodRange(`${periodYear}-01`, `${periodYear}-12`),
+    [periodYear],
+  );
   const windowOk = isPeriodEditable(role, period);
   const locked = Boolean(periodInfo?.locked);
   const readOnly = !online || !windowOk || (locked && role !== 'data');
@@ -147,11 +175,16 @@ export default function Entry({ role, allowedUnits }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    apiFetch<{ periods: PeriodInfo[] }>('/api/periods')
-      .then((res) => {
-        if (cancelled) return;
-        setOnline(true);
-        const list = [...res.periods];
+    const load = async () => {
+      const res = await cachedApiGet<{ periods: PeriodInfo[] }>('/api/periods', 60_000);
+      if (cancelled) return;
+      setOnline(true);
+      return res.periods;
+    };
+    load()
+      .then((remote) => {
+        if (!remote || cancelled) return;
+        const list = [...remote];
         // งวดที่ยังไม่มีแถวในฐานข้อมูลแต่แก้ได้: งวดก่อนหน้าและงวดปัจจุบัน
         for (const extra of [previousPeriod(), currentPeriod()]) {
           if (!list.some((p) => p.period === extra)) {
@@ -160,7 +193,10 @@ export default function Entry({ role, allowedUnits }: Props) {
         }
         list.sort((a, b) => a.period.localeCompare(b.period));
         setPeriods(list);
-        if (!list.some((p) => p.period === period)) {
+        const known = list.some((p) => p.period === period);
+        // ผู้รับผิดชอบข้อมูลเลือกงวดอนาคต/ปีใหม่ที่ยังไม่มีแถวได้เลย
+        const futureForData = role === 'data' && /^\d{4}-\d{2}$/.test(period);
+        if (!known && !futureForData) {
           // งวดจาก URL ไม่ถูกต้อง → งวดล่าสุดที่มีข้อมูล ไม่เกินงวดที่เผยแพร่แล้ว
           const covered = list.filter((p) => p.period <= LAST_COVERED);
           setPeriod(covered[covered.length - 1]?.period ?? LAST_COVERED);
@@ -175,13 +211,35 @@ export default function Entry({ role, allowedUnits }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const refreshPeriods = async () => {
+    try {
+      invalidateApiCache(['/api/periods', '/api/records']);
+      const res = await apiFetch<{ periods: PeriodInfo[] }>('/api/periods');
+      invalidateApiCache('/api/periods');
+      setPeriods((prev) => {
+        const list = [...res.periods];
+        for (const extra of [previousPeriod(), currentPeriod()]) {
+          if (!list.some((p) => p.period === extra)) list.push({ period: extra, locked: 0 });
+        }
+        for (const p of prev) {
+          if (!list.some((x) => x.period === p.period)) list.push(p);
+        }
+        return list.sort((a, b) => a.period.localeCompare(b.period));
+      });
+    } catch {
+      /* ใช้รายการงวดเดิมต่อไป */
+    }
+  };
+
   useEffect(() => {
     if (!online) return;
+    let cancelled = false;
     setLoading(true);
     setLoadError('');
     setWarnings([]);
-    apiFetch<{ values: EntryValue[] }>(`/api/entries?period=${period}&unit=${unit}`)
+    cachedApiGet<{ values: EntryValue[] }>(`/api/entries?period=${period}&unit=${unit}`, 5_000)
       .then((res) => {
+        if (cancelled) return;
         setValues(res.values);
         try {
           const raw = localStorage.getItem(draftKey(period, unit));
@@ -194,6 +252,7 @@ export default function Entry({ role, allowedUnits }: Props) {
         }
       })
       .catch((err) => {
+        if (cancelled) return;
         setValues([]);
         if (err instanceof ApiError && err.status === 403) {
           setLoadError('ไม่มีสิทธิ์อ่านข้อมูลของหน่วยงานนี้');
@@ -201,7 +260,12 @@ export default function Entry({ role, allowedUnits }: Props) {
           setLoadError('โหลดข้อมูลไม่สำเร็จ');
         }
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [online, period, unit, role]);
 
   useEffect(() => {
@@ -222,6 +286,7 @@ export default function Entry({ role, allowedUnits }: Props) {
     if (touchesCurrent) {
       setDraft({});
       setRestoredDraft(false);
+      invalidateApiCache(['/api/entries', '/api/records']);
       const res = await apiFetch<{ values: EntryValue[] }>(`/api/entries?period=${period}&unit=${unit}`).catch(() => null);
       if (res) setValues(res.values);
     }
@@ -268,7 +333,7 @@ export default function Entry({ role, allowedUnits }: Props) {
     setMessage('');
     const prev = shiftPeriod(period, -1);
     try {
-      const res = await apiFetch<{ values: EntryValue[] }>(`/api/entries?period=${prev}&unit=${unit}`);
+      const res = await cachedApiGet<{ values: EntryValue[] }>(`/api/entries?period=${prev}&unit=${unit}`, 5_000);
       const prevMap = new Map(res.values.map((v) => [v.metric, v]));
       const nextDraft: EntryDraft = { ...draft };
       let copied = 0;
@@ -305,6 +370,13 @@ export default function Entry({ role, allowedUnits }: Props) {
     setRestoredDraft(false);
     setError('');
   };
+
+  // มาจากหน้า “รายการข้อมูล”: เลื่อนไปยังตัวชี้วัดที่เลือก
+  useEffect(() => {
+    if (!focusMetric || loading || loadError) return;
+    const el = document.getElementById(`metric-${focusMetric}`);
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [focusMetric, loading, loadError, values]);
 
   const valueOf = (metric: string) => {
     const edited = draft[metric];
@@ -372,8 +444,11 @@ export default function Entry({ role, allowedUnits }: Props) {
       setWarnings([]);
       setReason('');
       setMessage('บันทึกและเผยแพร่แล้ว');
+      invalidateAfterEntrySave();
       const res = await apiFetch<{ values: EntryValue[] }>(`/api/entries?period=${period}&unit=${unit}`);
       setValues(res.values);
+      // งวดที่เพิ่งสร้าง (เช่น ปีถัดไป) ต้องขึ้นในตัวเลือกทันที
+      await refreshPeriods();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         const body = err.body as {
@@ -385,6 +460,7 @@ export default function Entry({ role, allowedUnits }: Props) {
           const names = body.conflicts.map((c) => METRIC_MAP.get(c.metric)?.name ?? c.metric).join(', ');
           setWarnings([]);
           setError(`${body.error ?? 'ข้อมูลถูกแก้ไขโดยผู้ใช้อื่น'} (${names}) — โหลดค่าล่าสุดแล้ว ตรวจและบันทึกอีกครั้ง`);
+          invalidateApiCache('/api/entries');
           const res = await apiFetch<{ values: EntryValue[] }>(`/api/entries?period=${period}&unit=${unit}`);
           setValues(res.values);
           return;
@@ -418,7 +494,10 @@ export default function Entry({ role, allowedUnits }: Props) {
         units.map(async (u) => {
           const ms = metricsForUnit(u.id, role);
           try {
-            const res = await apiFetch<{ values: EntryValue[] }>(`/api/entries?period=${period}&unit=${u.id}`);
+            const res = await cachedApiGet<{ values: EntryValue[] }>(
+              `/api/entries?period=${period}&unit=${u.id}`,
+              5_000,
+            );
             const p = entryProgress(ms.map((m) => m.id), res.values);
             return { unit: u.id, label: u.short, ...p };
           } catch {
@@ -436,8 +515,9 @@ export default function Entry({ role, allowedUnits }: Props) {
     setLoading(true);
     setError('');
     try {
-      const res = await apiFetch<{ history: HistoryRow[] }>(
+      const res = await cachedApiGet<{ history: HistoryRow[] }>(
         `/api/entries/history?period=${period}&unit=${unit}`,
+        5_000,
       );
       setHistory(res.history);
     } finally {
@@ -450,6 +530,7 @@ export default function Entry({ role, allowedUnits }: Props) {
     try {
       const action = locked ? 'unlock' : 'lock';
       await apiFetch(`/api/periods/${period}/${action}`, { method: 'POST', body: '{}' });
+      invalidateAfterPeriodLock();
       const res = await apiFetch<{ periods: PeriodInfo[] }>('/api/periods');
       setPeriods(res.periods);
       setMessage(locked ? 'ปลดล็อกงวดแล้ว' : 'ล็อกงวดแล้ว');
@@ -499,13 +580,24 @@ export default function Entry({ role, allowedUnits }: Props) {
 
       <div className="card entry-toolbar">
         <label className="field">
-          <span>งวดข้อมูล</span>
-          <select value={period} onChange={(e) => setPeriod(e.target.value)}>
-            {entryPeriods.map((p) => (
-              <option key={p.period} value={p.period}>
-                {periodLabel(p.period)}{p.locked ? ' · ล็อก' : ''}
-              </option>
+          <span>ปีข้อมูล</span>
+          <select value={periodYear} onChange={(e) => setPeriod(`${e.target.value}-${periodMonth}`)}>
+            {yearOptions.map((y) => (
+              <option key={y} value={y}>พ.ศ. {Number(y) + 543}</option>
             ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>เดือน</span>
+          <select value={periodMonth} onChange={(e) => setPeriod(`${periodYear}-${e.target.value}`)}>
+            {monthOptions.map((p) => {
+              const info = periods.find((x) => x.period === p);
+              return (
+                <option key={p} value={p.slice(5, 7)}>
+                  {TH_MONTHS[Number(p.slice(5, 7)) - 1]}{info?.locked ? ' · ล็อก' : ''}
+                </option>
+              );
+            })}
           </select>
         </label>
         <label className="field">
@@ -534,8 +626,11 @@ export default function Entry({ role, allowedUnits }: Props) {
 
       {online === false ? (
         <div className="notice warn">
-          <strong>ยังไม่ได้เชื่อมต่อเซิร์ฟเวอร์</strong>
-          <span>เปิด API ด้วย <code>node server/index.mjs</code> เพื่อกรอกและเผยแพร่ข้อมูล</span>
+          <strong>ยังเชื่อมต่อเซิร์ฟเวอร์ไม่ได้</strong>
+          <span>ตอนนี้ดูข้อมูลได้อย่างเดียว ตรวจการเชื่อมต่อหรือแจ้งผู้ดูแลระบบ แล้วลองใหม่อีกครั้ง</span>
+          <button type="button" className="link" onClick={() => window.location.reload()}>
+            ลองใหม่
+          </button>
         </div>
       ) : null}
       {online && !windowOk ? (
@@ -594,7 +689,12 @@ export default function Entry({ role, allowedUnits }: Props) {
         ) : !online ? (
           <div className="empty">ต้องเชื่อมต่อเซิร์ฟเวอร์เพื่อกรอกข้อมูล</div>
         ) : loadError ? (
-          <div className="empty">{loadError}</div>
+          <div className="empty">
+            {loadError}{' '}
+            <button type="button" className="link" onClick={() => window.location.reload()}>
+              ลองใหม่
+            </button>
+          </div>
         ) : (
           <>
             {categories.map(([categoryId, list]) => (
@@ -609,7 +709,11 @@ export default function Entry({ role, allowedUnits }: Props) {
                   {list.map((m) => {
                     const v = valueOf(m.id);
                     return (
-                      <div className="entry-row" key={m.id}>
+                      <div
+                        className={`entry-row${focusMetric === m.id ? ' focus' : ''}`}
+                        id={`metric-${m.id}`}
+                        key={m.id}
+                      >
                         <div className="entry-label">
                           <b>{m.name}</b>
                           <span>{m.unit || '—'}</span>

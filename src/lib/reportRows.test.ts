@@ -45,4 +45,18 @@ describe('computeReportRows', () => {
     expect(opd1.total).toBe(500);
     expect(REPORT_ROWS.length).toBeGreaterThan(10);
   });
+
+  it('เดือนที่ไม่มีข้อมูลต้องไม่ถูกนับเป็น 0 และรายงานจำนวนเดือนที่ครอบคลุม', () => {
+    const reader = (unit: string, metric: string, period: string) => {
+      if (unit !== 'HOSP' || metric !== 'hosp_visitors_visit') return undefined;
+      if (period === '2026-01') return ['2026-01', unit, metric, 1000, 'ok', 0] as const;
+      if (period === '2026-03') return ['2026-03', unit, metric, 0, 'ok', 0] as const;
+      return undefined;
+    };
+    const rows = computeReportRows('2026-03', ['2026-01', '2026-02', '2026-03'], reader);
+    const visits = rows.find((r) => r.metric === 'hosp_visitors_visit')!;
+    expect(visits.total).toBe(1000);
+    expect(visits.monthsCovered).toBe(2);
+    expect(visits.value).toBe(0);
+  });
 });

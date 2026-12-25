@@ -1,27 +1,9 @@
 {
   "meta": {
-    "source": "sample",
+    "source": "none",
     "confirmed": false,
-    "note": "ค่าทั้งหมดคัดลอกมาจากชุดข้อมูลตัวอย่าง (src/data/sample/benchmarks.json) ยังไม่ได้รับการยืนยันจากฝ่ายการพยาบาล"
+    "note": "ยังไม่มีการกำหนดจำนวนเตียงและเกณฑ์เป้าหมายจริง — ระบบไม่แสดงอัตราครองเตียงและไม่ตัดสินผ่าน/ไม่ผ่านเกณฑ์"
   },
-  "targets": {
-    "icu_vap": { "value": 5, "source": "sample", "confirmed": false },
-    "icu_clabsi": { "value": 3, "source": "sample", "confirmed": false },
-    "icu_cauti": { "value": 4, "source": "sample", "confirmed": false },
-    "icu_ssi": { "value": 5, "source": "sample", "confirmed": false },
-    "ipd_readmit": { "value": 5, "source": "sample", "confirmed": false },
-    "ipd_death": { "value": 2, "source": "sample", "confirmed": false },
-    "icu_death": { "value": 10, "source": "sample", "confirmed": false },
-    "ob_csection": { "value": 35, "source": "sample", "confirmed": false },
-    "ob_lbw": { "value": 10, "source": "sample", "confirmed": false },
-    "ob_vacuum": { "value": 10, "source": "sample", "confirmed": false },
-    "ob_forceps": { "value": 5, "source": "sample", "confirmed": false }
-  },
-  "beds": {
-    "W5": { "value": 28, "source": "sample", "confirmed": false },
-    "W6": { "value": 24, "source": "sample", "confirmed": false },
-    "NS": { "value": 10, "source": "sample", "confirmed": false },
-    "W4": { "value": 6, "source": "sample", "confirmed": false },
-    "ICU": { "value": 8, "source": "sample", "confirmed": false }
-  }
+  "targets": {},
+  "beds": {}
 }

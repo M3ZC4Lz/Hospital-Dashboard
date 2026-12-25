@@ -19,9 +19,9 @@ function signIn(db, user, password = passwordFor(user), ip) {
 
 test('ล็อกอินถูกต้องได้คุกกี้ที่ป้องกันการอ่านด้วยสคริปต์', () => {
   const db = setup();
-  const res = signIn(db, 'pilot-data');
+  const res = signIn(db, 'nurse3');
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body.user, { user: 'pilot-data', role: 'data' });
+  assert.deepEqual(res.body.user, { user: 'nurse3', role: 'data' });
   const cookie = String(res.headers['set-cookie']);
   assert.match(cookie, /HttpOnly/);
   assert.match(cookie, /SameSite=Strict/);
@@ -31,7 +31,7 @@ test('ล็อกอินถูกต้องได้คุกกี้ท�
 
 test('รหัสผ่านผิดได้ 401 และไม่สร้างเซสชัน', () => {
   const db = setup();
-  const res = signIn(db, 'pilot-nurse', 'not-the-password');
+  const res = signIn(db, 'nurse1', 'not-the-password');
   assert.equal(res.status, 401);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 0);
 });
@@ -40,14 +40,14 @@ test('หัวข้อ x-pilot-user ปลอมใช้ไม่ได้', 
   const db = setup();
   const res = call(db, {
     path: '/api/units',
-    headers: { 'x-pilot-user': 'pilot-data' },
+    headers: { 'x-pilot-user': 'nurse3' },
   });
   assert.equal(res.status, 401);
 });
 
 test('เซสชันใช้ได้กับทุกเส้นทางและผูกสิทธิ์จากเซิร์ฟเวอร์', () => {
   const db = setup();
-  const auth = signIn(db, 'pilot-exec');
+  const auth = signIn(db, 'nurse2');
   const cookie = String(auth.headers['set-cookie']).split(';')[0];
   const session = call(db, { path: '/api/session', headers: { cookie } });
   assert.equal(session.status, 200);
@@ -64,7 +64,7 @@ test('เซสชันใช้ได้กับทุกเส้นทา�
 
 test('ออกจากระบบแล้วคุกกี้เดิมใช้ไม่ได้', () => {
   const db = setup();
-  const auth = signIn(db, 'pilot-nurse');
+  const auth = signIn(db, 'nurse1');
   const cookie = String(auth.headers['set-cookie']).split(';')[0];
   const out = call(db, { method: 'POST', path: '/api/logout', headers: { cookie } });
   assert.equal(out.status, 200);
@@ -78,9 +78,9 @@ test('พยายามล็อกอินซ้ำเกินกำหน�
   const db = setup();
   const ip = '203.0.113.7';
   for (let i = 0; i < 8; i += 1) {
-    assert.equal(signIn(db, 'pilot-nurse', 'wrong', ip).status, 401);
+    assert.equal(signIn(db, 'nurse1', 'wrong', ip).status, 401);
   }
-  const blocked = signIn(db, 'pilot-nurse', 'wrong', ip);
+  const blocked = signIn(db, 'nurse1', 'wrong', ip);
   assert.equal(blocked.status, 429);
   assert.ok(Number(blocked.headers['retry-after']) > 0);
 });

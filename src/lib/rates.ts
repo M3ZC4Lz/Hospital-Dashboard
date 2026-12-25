@@ -272,6 +272,17 @@ export const BEDS: Record<string, number> = Object.fromEntries(
     .filter(([, v]) => v !== null),
 ) as Record<string, number>;
 
+/** เตียงใช้คำนวณได้เมื่อฝ่ายการพยาบาลยืนยันแล้ว (โหมดข้อมูลทดสอบถือว่ายืนยันไว้สำหรับทดสอบ) */
+function bedConfirmed(unit: string): boolean {
+  return IS_SAMPLE_DATA || benchConfirmed(BENCH.beds?.[unit]);
+}
+
+/** เกณฑ์เป้าหมายยังไม่ยืนยัน — ห้ามนำมาแสดงผลผ่าน/ไม่ผ่านเหมือนเป็นค่าจริง */
+export function isTargetPending(rateId: string): boolean {
+  const entry = BENCH.targets?.[rateId];
+  return entry !== undefined && !IS_SAMPLE_DATA && !benchConfirmed(entry);
+}
+
 export function targetFor(rateId: string): number | null {
   return benchValue(BENCH.targets?.[rateId]);
 }
@@ -303,6 +314,8 @@ export interface RateValue {
   missingMonths: number;
   target: number | null;
   passes: boolean | null;
+  /** มีเกณฑ์เป้าหมายแต่ยังไม่ได้รับการยืนยัน จึงยังไม่ตัดสินผ่าน/ไม่ผ่าน */
+  targetPending: boolean;
   /** ตัวส่วนน้อยกว่า 30 จึงยังไม่ควรสรุปเป็นอัตรา */
   smallN: boolean;
 }
@@ -347,7 +360,9 @@ export function computeRate(
   const missingMonths = periods.length - months;
   const den = months > 0 ? denSeries.reduce((a, d) => a + d.total, 0) : null;
   const value = num !== null && den !== null && den > 0 ? (num / den) * def.scale : null;
-  const target = targetOverride === undefined ? targetFor(def.id) : targetOverride;
+  const rawTarget = targetOverride === undefined ? targetFor(def.id) : targetOverride;
+  const targetPending = targetOverride === undefined && rawTarget !== null && isTargetPending(def.id);
+  const target = targetPending ? null : rawTarget;
   const passes =
     target === null || value === null ? null : def.direction === 'lower' ? value <= target : value >= target;
   return {
@@ -359,6 +374,7 @@ export function computeRate(
     missingMonths,
     target,
     passes,
+    targetPending,
     smallN: den !== null && den > 0 && den < 30,
   };
 }
@@ -429,10 +445,16 @@ function daysIn(period: string): number {
  * อัตราครองเตียง ต้องมีจำนวนเตียงที่เปิดใช้ต่อหอ (src/data/benchmarks.json → beds)
  * ถ้ายังไม่มีจำนวนเตียง จะคืน null เพื่อไม่ให้คำนวณเกินข้อมูล
  */
-export function occupancyRows(periods: string[], read: CellReader = datasetReader): BedOccupancy[] {
+export function occupancyRows(
+  periods: string[],
+  read: CellReader = datasetReader,
+  requireConfirmedBeds = !IS_SAMPLE_DATA,
+  bedsMap: Record<string, number> = BEDS,
+): BedOccupancy[] {
   const days = periods.reduce((a, p) => a + daysIn(p), 0);
   return BED_UNITS.map((b) => {
-    const beds = typeof BEDS[b.unit] === 'number' && BEDS[b.unit] > 0 ? BEDS[b.unit] : null;
+    const rawBeds = typeof bedsMap[b.unit] === 'number' && bedsMap[b.unit] > 0 ? bedsMap[b.unit] : null;
+    const beds = rawBeds !== null && (!requireConfirmedBeds || bedConfirmed(b.unit)) ? rawBeds : null;
     let bedDays = 0;
     let present = 0;
     for (const p of periods) {

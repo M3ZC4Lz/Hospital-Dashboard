@@ -86,16 +86,12 @@ export default function Login({ onSuccess, onFileMode, apiOffline }: LoginProps)
           </button>
         </form>
 
-        <div className="login-foot">
-          <button type="button" className="btn small" onClick={onFileMode}>
-            {apiOffline ? 'เปิดไฟล์สำรอง (อ่านอย่างเดียว)' : 'เปิดไฟล์สำรอง'}
-          </button>
-        </div>
-
-        {import.meta.env.DEV ? (
-          <p className="login-hint">
-            บัญชีนำร่องสำหรับพัฒนา: pilot-nurse / pilot-exec / pilot-data — รหัสผ่านเริ่มต้นอยู่ใน README
-          </p>
+        {apiOffline ? (
+          <div className="login-foot">
+            <button type="button" className="btn small" onClick={onFileMode}>
+              เปิดไฟล์สำรอง (อ่านอย่างเดียว)
+            </button>
+          </div>
         ) : null}
       </main>
     </div>

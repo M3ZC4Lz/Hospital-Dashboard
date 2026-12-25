@@ -508,14 +508,14 @@ export default function Quality({
         </article>
       </section>
 
-      <div className={`notice ${stats.unresolvedHigh || stats.overdue ? 'warn' : 'success'}`}>
+      <div className={`notice compact ${stats.unresolvedHigh || stats.overdue ? 'warn' : 'success'}`}>
         {stats.unresolvedHigh ? (
           <>
-            <strong>ยังมี {nf(stats.unresolvedHigh)} รายการสำคัญรอยืนยัน</strong>
+            <strong>รายการสำคัญรอยืนยัน {nf(stats.unresolvedHigh)} รายการ</strong>
             <span>
               ต้องยืนยันก่อนเผยแพร่
-              {stats.overdue ? ` · เลยกำหนด ${nf(stats.overdue)} รายการ` : ''}
-              {stats.unassigned ? ` · ยังไม่มอบหมาย ${nf(stats.unassigned)} รายการ` : ''}
+              {stats.overdue ? ` · เลยกำหนด ${nf(stats.overdue)}` : ''}
+              {stats.unassigned ? ` · ยังไม่มอบหมาย ${nf(stats.unassigned)}` : ''}
             </span>
           </>
         ) : (
@@ -539,10 +539,17 @@ export default function Quality({
           <span className="pill strong">10 งวดล่าสุด</span>
         </div>
         {notReporting.length ? (
-          <div className="notice warn">
-            <strong>{notReporting.length} หน่วยงานยังไม่มีข้อมูลงวด {periodShort(META.coverageEnd)}</strong>
-            <span>{notReporting.map((row) => row.unit.short).join(' · ')}</span>
-          </div>
+          <details className="notice warn compact notice-details">
+            <summary>
+              <strong>ข้อมูลเดือน {periodShort(META.coverageEnd)} ยังไม่ครบ {notReporting.length} หน่วยงาน</strong>
+              <span className="notice-sub">{notReporting.length} หน่วยงานยังไม่มีข้อมูล</span>
+            </summary>
+            <ul className="notice-list">
+              {notReporting.map((row) => (
+                <li key={row.unit.id}>{row.unit.name} ({row.unit.short})</li>
+              ))}
+            </ul>
+          </details>
         ) : null}
         <div className="table-scroll">
           <table className="data compact completeness-table">

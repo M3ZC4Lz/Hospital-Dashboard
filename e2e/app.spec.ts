@@ -6,7 +6,7 @@ import { login, passwordFor } from './auth';
 test('แดชบอร์ดโหลดได้ และไม่มี accessibility violation ระดับ serious', async ({ page }) => {
   await login(page);
   await page.goto('/?page=dashboard');
-  await expect(page.getByText('รายงานฝ่ายการพยาบาล')).toBeVisible();
+  await expect(page.getByText('โรงพยาบาลมิตรภาพสามัคคี')).toBeVisible();
   await expect(page.locator('.app-shell')).toBeVisible();
 
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
@@ -27,12 +27,11 @@ test('เลือกหน่วยงานแล้วการ์ดตั�
   await page.goto('/?page=dashboard');
   await expect(page.getByText('ภาพรวมตัวชี้วัดโรงพยาบาล', { exact: true })).toBeVisible();
 
-  await page.locator('.unit-filter').getByRole('button', { name: 'ER', exact: true }).click();
+  await page.locator('.unit-filter select[aria-label="หน่วยงาน"]').selectOption('ER');
   await expect(page.getByText('ตัวชี้วัดแผนก ER', { exact: true })).toBeVisible();
-  await expect(page.locator('.unit-filter .chip.active')).toHaveText('ER');
-  await expect(page.locator('select[aria-label="หน่วยงาน"]')).toHaveValue('ER');
+  await expect(page.locator('.unit-filter select[aria-label="หน่วยงาน"]')).toHaveValue('ER');
 
-  await page.locator('.unit-filter').getByRole('button', { name: 'ทุกหน่วยงาน', exact: true }).click();
+  await page.locator('.unit-filter select[aria-label="หน่วยงาน"]').selectOption('HOSP');
   await expect(page.getByText('ภาพรวมตัวชี้วัดโรงพยาบาล', { exact: true })).toBeVisible();
 });
 
@@ -65,7 +64,7 @@ test('มุมมองตามไฟล์ Excel ส่งออกเป็�
 });
 
 test('ผู้บริหารเปิดหน้ากรอกข้อมูลไม่ได้', async ({ page }) => {
-  await login(page, 'pilot-exec');
+  await login(page, 'nurse2');
   await page.goto('/?page=entry');
 
   await expect(page.getByText('ไม่มีสิทธิ์เข้าถึงการกรอกข้อมูล')).toBeVisible();
@@ -73,7 +72,7 @@ test('ผู้บริหารเปิดหน้ากรอกข้อ�
 });
 
 test('หน้านี้คุณภาพแสดงความครบถ้วนรายหน่วย–เดือน', async ({ page }) => {
-  await login(page, 'pilot-data');
+  await login(page, 'nurse3');
   await page.goto('/?page=quality');
 
   await expect(page.getByRole('heading', { name: 'ความครบถ้วนรายหน่วย–เดือน' })).toBeVisible();
@@ -85,13 +84,13 @@ test('หน้านี้คุณภาพแสดงความครบ�
 
 test('รหัสผ่านผิดเข้าสู่ระบบไม่ได้ และส่งหัวข้อสิทธิ์เองไม่ผ่าน', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('ชื่อผู้ใช้').fill('pilot-data');
-  await page.getByLabel('รหัสผ่าน').fill(`${passwordFor('pilot-data')}-wrong`);
+  await page.getByLabel('ชื่อผู้ใช้').fill('nurse3');
+  await page.getByLabel('รหัสผ่าน').fill(`${passwordFor('nurse3')}-wrong`);
   await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
   await expect(page.getByText('เข้าสู่ระบบไม่สำเร็จ')).toBeVisible();
   await expect(page.locator('.app-shell')).toHaveCount(0);
 
-  const forged = await page.request.get('/api/units', { headers: { 'x-pilot-user': 'pilot-data' } });
+  const forged = await page.request.get('/api/units', { headers: { 'x-pilot-user': 'nurse3' } });
   expect(forged.status()).toBe(401);
 });
 
@@ -111,7 +110,7 @@ test('บันทึกข้อมูลรายเดือนแล้ว�
 });
 
 test('Explorer จัดกลุ่มตามหน่วยงานแสดงคอลัมน์แนวโน้มรายเดือน', async ({ page }) => {
-  await login(page, 'pilot-data');
+  await login(page, 'nurse3');
   await page.goto('/?page=explorer&metric=ward_bed_days&group=unit');
   await expect(page.getByRole('heading', { name: 'ผลลัพธ์' })).toBeVisible();
 
@@ -123,7 +122,7 @@ test('Explorer จัดกลุ่มตามหน่วยงานแส�
 });
 
 test('แดชบอร์ดมุมมองเจาะลึกแสดง Dumbbell และ Waterfall', async ({ page }) => {
-  await login(page, 'pilot-data');
+  await login(page, 'nurse3');
   await page.goto('/?page=dashboard&view=deep&from=2026-01&to=2026-10');
   await page.waitForLoadState('networkidle');
 
@@ -137,11 +136,12 @@ test('แดชบอร์ดมุมมองเจาะลึกแสด�
   await expect(waterfall.locator('.wf-value').last()).toHaveText('579');
 
   await page.goto('/?page=dashboard&view=risk');
-  await expect(page.getByText('ขีดดำ = เกณฑ์เป้าหมาย').first()).toBeVisible();
+  await expect(page.getByText('ยังไม่กำหนดเกณฑ์เป้าหมาย').first()).toBeVisible();
+  await expect(page.getByText('ขีดดำ = เกณฑ์เป้าหมาย')).toHaveCount(0);
 });
 
 test('แผงแดชบอร์ดสลับมุมมองกราฟและตารางได้', async ({ page }) => {
-  await login(page, 'pilot-data');
+  await login(page, 'nurse3');
   await page.goto('/?page=dashboard');
   await page.waitForLoadState('networkidle');
 
@@ -172,17 +172,19 @@ test('แผงแดชบอร์ดสลับมุมมองกรา�
 });
 
 test('แถบเครื่องมือแดชบอร์ดรวมปุ่มส่งออกในเมนู และเลือกช่วงเวลาได้', async ({ page }) => {
-  await login(page, 'pilot-data');
+  await login(page, 'nurse3');
   await page.goto('/?page=dashboard');
   await page.waitForLoadState('networkidle');
 
   await expect(page.getByRole('button', { name: 'พิมพ์ / บันทึก PDF' })).toHaveCount(0);
-  const rangeButton = page.getByRole('button', { name: /ช่วงเวลา/ });
+  const rangeButton = page.locator('.range-btn');
   await rangeButton.click();
-  await page.locator('#dash-range-panel select').nth(1).selectOption('2026-03');
+  const panel = page.locator('#dash-range-panel');
+  await panel.locator('select').nth(0).selectOption('2026-01');
+  await panel.locator('select').nth(1).selectOption('2026-03');
+  await panel.getByRole('button', { name: 'ใช้ช่วงเวลา' }).click();
   await expect(rangeButton).toContainText('มี.ค.');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#dash-range-panel')).toHaveCount(0);
+  await expect(panel).toHaveCount(0);
 
   await page.getByRole('button', { name: 'ส่งออก / แชร์' }).click();
   const menu = page.locator('#dash-actions-menu');
@@ -202,7 +204,7 @@ test('หน้าหลัก หน้ากรอกข้อมูล แล
 
   for (const url of ['/?page=dashboard', '/?page=entry&period=2026-11&unit=W5', '/?page=report']) {
     await page.goto(url);
-    await page.waitForLoadState('networkidle');
+    await page.waitForLoadState('domcontentloaded');
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
@@ -216,8 +218,53 @@ test('หน้าหลัก หน้ากรอกข้อมูล แล
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(36);
 });
 
+test('Drawer มือถือที่ 390px กักโฟกัส ปิดด้วย Escape และคืนโฟกัสปุ่มเมนู', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, 'nurse3');
+  await page.goto('/?page=dashboard');
+  await page.waitForLoadState('domcontentloaded');
+
+  const menuButton = page.getByRole('button', { name: 'เปิดเมนู' });
+  const drawer = page.getByRole('dialog', { name: 'เมนู' });
+  const closeButton = drawer.getByRole('button', { name: 'ปิดเมนู' });
+
+  await expect(menuButton).toBeVisible();
+  await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+
+  await menuButton.click();
+  await expect(drawer).toBeVisible();
+  await expect(menuButton).toHaveAttribute('aria-expanded', 'true');
+  await expect(closeButton).toBeFocused();
+
+  const focusableCount = await drawer.evaluate(
+    (el) =>
+      Array.from(
+        el.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'),
+      ).filter((node) => node.offsetParent !== null).length,
+  );
+  expect(focusableCount).toBeGreaterThan(2);
+
+  // Tab วนครบรอบ: ต้องอยู่ใน Drawer ทุกครั้ง และกลับมาที่ปุ่มปิด
+  for (let i = 0; i < focusableCount; i += 1) {
+    await page.keyboard.press('Tab');
+    await expect.poll(() => drawer.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  }
+  await expect(closeButton).toBeFocused();
+
+  // Shift+Tab จากปุ่มแรกต้องวนไปปุ่มสุดท้ายใน Drawer ไม่หลุดออกนอก
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(() => drawer.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await expect(closeButton).not.toBeFocused();
+
+  // Escape ปิด Drawer และคืนโฟกัสให้ปุ่มเมนู
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+  await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+  await expect(menuButton).toBeFocused();
+});
+
 test('หน้าหลักไม่มี accessibility violation ระดับ serious', async ({ page }) => {
-  await login(page, 'pilot-data');
+  await login(page, 'nurse3');
 
   for (const url of [
     '/?page=dashboard&unit=ER&metric=service_person',
@@ -234,7 +281,7 @@ test('หน้าหลักไม่มี accessibility violation ระด�
     '/?page=entry&period=2026-11&unit=W5',
   ]) {
     await page.goto(url);
-    await page.waitForLoadState('networkidle');
+    await page.waitForLoadState('domcontentloaded');
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     expect(serious.map((v) => v.id), url).toEqual([]);
@@ -246,7 +293,7 @@ test('หน้าหลักไม่มี accessibility violation ระด�
 });
 
 test('คลิกส่วนกราฟในแดชบอร์ดเปิดตารางอ้างอิงตรงจุดพร้อมไฮไลท์ชีต Excel', async ({ page }) => {
-  await login(page, 'pilot-data');
+  await login(page, 'nurse3');
   await page.goto('/?page=dashboard&view=deep&from=2026-01&to=2026-10');
   await page.waitForLoadState('networkidle');
 
@@ -284,6 +331,9 @@ test('คลิกส่วนกราฟในแดชบอร์ดเป�
   await page.locator('.modal-head .icon-btn').click();
   await expect(opdPanel.locator('.bar-row.selected')).toHaveCount(1);
 
+  // มุมมองภาพรวม (ค่าเริ่มต้น) แสดงการ์ด KPI
+  await page.goto('/?page=dashboard&from=2026-01&to=2026-10');
+  await page.waitForLoadState('networkidle');
   await page.locator('.tile').filter({ hasText: 'รับใหม่ในหอผู้ป่วย' }).click();
   const switcher = page.locator('.data-unit-switcher');
   await expect(switcher.getByRole('button')).toHaveCount(3);
@@ -292,7 +342,7 @@ test('คลิกส่วนกราฟในแดชบอร์ดเป�
 });
 
 test('คลิกองค์ประกอบกราฟใน Builder เปิดตารางอ้างอิงตรงชิ้นและไฮไลท์', async ({ page }) => {
-  await login(page, 'pilot-data');
+  await login(page, 'nurse3');
   await page.goto('/?page=builder');
   await page.waitForLoadState('networkidle');
 
@@ -420,4 +470,51 @@ test('Builder ยกเลิกการเลือกด้วยการค
   await page.keyboard.press('Escape');
   await expect(page.locator('.modal')).toHaveCount(0);
   await expect(selected).toHaveCount(1);
+});
+
+test('บันทึกในหน้า Entry แล้วตารางข้อมูลแสดงค่าใหม่ทันที (ล้างแคชหลังบันทึก)', async ({ page }) => {
+  await login(page, 'nurse3');
+  // วอร์มแคชตารางข้อมูลก่อน
+  await page.goto('/?page=records&year=2026&unit=W5');
+  await expect(page.getByRole('heading', { name: 'ตารางข้อมูล' })).toBeVisible();
+  const matrix = page.locator('table.matrix-table');
+  await expect(matrix).toBeVisible();
+  await expect(matrix.getByRole('button', { name: '137', exact: true })).toHaveCount(0);
+
+  // ไปหน้า Entry ผ่านเมนู (ไม่ reload หน้า แคชเดิมจึงยังอยู่)
+  await page.getByRole('button', { name: 'กรอกข้อมูล', exact: true }).click();
+  await expect(page.getByLabel('เดือน')).toBeVisible();
+  await page.getByLabel('ปีข้อมูล').selectOption('2026');
+  await page.getByLabel('เดือน').selectOption('11');
+  const input = page.getByLabel('รับใหม่', { exact: true });
+  await expect(input).toBeVisible();
+  await input.fill('137');
+  await page.getByRole('button', { name: /บันทึกและเผยแพร่|ยืนยันและบันทึก/ }).click();
+  await expect(page.getByText(/เผยแพร่แล้ว/)).toBeVisible();
+
+  // กลับหน้าตารางข้อมูลผ่านเมนู ต้องเห็นค่าใหม่ทันทีไม่ค้างค่าเก่าใน TTL
+  await page.getByRole('button', { name: 'ตารางข้อมูล', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'ตารางข้อมูล' })).toBeVisible();
+  await expect(
+    page.locator('table.matrix-table').getByRole('button', { name: '137', exact: true }),
+  ).toBeVisible();
+});
+
+test('ล็อกงวดในหน้า Entry แล้วหน้า Entry ที่เปิดใหม่เห็นสถานะล็อกทันที (ล้างแคชหลังล็อก)', async ({ page }) => {
+  await login(page, 'nurse3');
+  await page.goto('/?page=entry&period=2026-10&unit=W5');
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByLabel('เดือน')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'ภาพรวมการกรอก' }).click();
+  await page.getByRole('button', { name: 'ล็อกงวด' }).click();
+  await expect(page.getByText('ล็อกงวดแล้ว')).toBeVisible();
+
+  // ออกจากหน้าแล้วกลับผ่านเมนูภายใน 60 วินาที (TTL ของ /api/periods)
+  await page.getByRole('button', { name: 'แดชบอร์ด', exact: true }).click();
+  await expect(page.locator('.main .page')).toBeVisible();
+  await page.getByRole('button', { name: 'กรอกข้อมูล', exact: true }).click();
+  await expect(page.getByLabel('เดือน')).toBeVisible();
+  await expect(page.getByLabel('เดือน').locator('option[value="10"]')).toContainText('ล็อก');
+  await expect(page.getByText('งวดนี้ถูกล็อก')).toBeVisible();
 });

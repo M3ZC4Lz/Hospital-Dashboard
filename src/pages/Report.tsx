@@ -3,7 +3,6 @@ import {
   META,
   MONTHLY_2026,
   UNIT_MAP,
-  dateLabel,
   nf,
   nowLabel,
   periodLabel,
@@ -12,7 +11,6 @@ import {
 } from '../lib/model';
 import { computeReportRows } from '../lib/reportRows';
 import { fiscalYearRange, thaiFiscalYearOf } from '../lib/fiscalYear';
-import { BenchmarkNotice } from '../components/BenchmarkNotice';
 
 export default function Report() {
   const [period, setPeriod] = useState(META.coverageEnd);
@@ -66,8 +64,6 @@ export default function Report() {
         </div>
       </div>
 
-      <BenchmarkNotice />
-
       <section className="card">
         <div className="card-head">
           <div>
@@ -111,6 +107,9 @@ export default function Report() {
                     title={row.totalAllowed ? undefined : 'ตัวชี้วัดจำนวนคน ห้ามรวมยอดข้ามเดือน'}
                   >
                     {row.total === null ? '—' : nf(row.total)}
+                    {row.total !== null && row.monthsCovered < periods.length ? (
+                      <span className="report-missing"> ({row.monthsCovered}/{periods.length} เดือน)</span>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -118,31 +117,10 @@ export default function Report() {
           </table>
         </div>
         <p className="caption">
-          — = เทียบไม่ได้หรือห้ามรวมยอดข้ามเดือน (ตัวชี้วัดจำนวนคน) · ช่องที่ไม่มีข้อมูลแสดงสถานะแทน 0
+          — = เทียบไม่ได้หรือห้ามรวมยอดข้ามเดือน (ตัวชี้วัดจำนวนคน) · ช่องที่ไม่มีข้อมูลแสดงสถานะแทน 0 · ตัวเลขในวงเล็บ = จำนวนเดือนที่มีข้อมูลจริง
         </p>
       </section>
 
-      <section className="report-signatures">
-        <div>
-          <span>ผู้จัดทำ</span>
-          <i />
-          <small>วันที่ ____ / ____ / ____</small>
-        </div>
-        <div>
-          <span>ผู้ตรวจสอบ</span>
-          <i />
-          <small>วันที่ ____ / ____ / ____</small>
-        </div>
-        <div>
-          <span>ผู้อนุมัติ</span>
-          <i />
-          <small>วันที่ ____ / ____ / ____</small>
-        </div>
-      </section>
-
-      <p className="caption">
-        ที่มา: {META.sourceFile} · นำเข้า {dateLabel(META.importedAt)} · {META.dataVersion}
-      </p>
     </div>
   );
 }

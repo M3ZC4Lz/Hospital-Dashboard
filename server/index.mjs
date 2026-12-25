@@ -1,7 +1,16 @@
-import { createReadStream } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+
+const COMPRESS_MIN_BYTES = 1024;
+const gzipCache = new Map();
+
+function acceptsGzip(req) {
+  const value = req?.headers?.['accept-encoding'];
+  return typeof value === 'string' && /\bgzip\b/.test(value);
+}
 import { openDb, seed } from './db.mjs';
 import { handle } from './app.mjs';
 import { resolveStatic } from './static.mjs';
@@ -37,19 +46,29 @@ function clientIp(req) {
   return req.socket.remoteAddress ?? '';
 }
 
-function sendJson(res, out) {
+function sendJson(res, out, req) {
   const headers = {
     ...SECURITY_HEADERS,
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
     ...(out.headers ?? {}),
   };
-  res.writeHead(out.status, headers);
-  if (out.status === 304) {
+  if (out.status === 304 || out.body === null || out.body === undefined) {
+    res.writeHead(out.status, headers);
     res.end();
     return;
   }
-  res.end(JSON.stringify(out.body));
+  let payload = Buffer.from(JSON.stringify(out.body), 'utf8');
+  if (payload.length >= COMPRESS_MIN_BYTES) {
+    headers.vary = 'Accept-Encoding';
+    if (acceptsGzip(req)) {
+      payload = gzipSync(payload, { level: 6 });
+      headers['content-encoding'] = 'gzip';
+    }
+  }
+  headers['content-length'] = String(payload.length);
+  res.writeHead(out.status, headers);
+  res.end(req?.method === 'HEAD' ? undefined : payload);
 }
 
 function sendStatic(req, res, pathname) {
@@ -64,16 +83,35 @@ function sendStatic(req, res, pathname) {
     res.end(found.status === 403 ? 'Forbidden' : 'Not found');
     return;
   }
-  res.writeHead(200, {
+  const headers = {
     ...SECURITY_HEADERS,
     'content-type': found.type,
     'cache-control': found.cache,
-  });
+  };
+  let body = readFileSync(found.file);
+  const compressible = /^(text\/|application\/(json|javascript)|image\/svg)/.test(found.type);
+  if (compressible && body.length >= COMPRESS_MIN_BYTES) {
+    headers.vary = 'Accept-Encoding';
+    if (acceptsGzip(req)) {
+      const stat = statSync(found.file);
+      const key = `${found.file}|${stat.mtimeMs}|${stat.size}`;
+      let gz = gzipCache.get(key);
+      if (!gz) {
+        gz = gzipSync(body, { level: 6 });
+        if (gzipCache.size > 200) gzipCache.clear();
+        gzipCache.set(key, gz);
+      }
+      body = gz;
+      headers['content-encoding'] = 'gzip';
+    }
+  }
+  headers['content-length'] = String(body.length);
+  res.writeHead(200, headers);
   if (req.method === 'HEAD') {
     res.end();
     return;
   }
-  createReadStream(found.file).pipe(res);
+  res.end(body);
 }
 
 const server = createServer((req, res) => {
@@ -99,7 +137,7 @@ const server = createServer((req, res) => {
     if (totalBytes > 1_000_000) {
       if (!tooLarge) {
         tooLarge = true;
-        sendJson(res, { status: 413, body: { error: 'ข้อมูลมีขนาดใหญ่เกินกำหนด' } });
+        sendJson(res, { status: 413, body: { error: 'ข้อมูลมีขนาดใหญ่เกินกำหนด' } }, req);
       }
       req.destroy();
       return;
@@ -113,8 +151,7 @@ const server = createServer((req, res) => {
     try {
       body = raw ? JSON.parse(raw) : undefined;
     } catch {
-      res.writeHead(400, { ...SECURITY_HEADERS, 'content-type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: 'รูปแบบ JSON ไม่ถูกต้อง' }));
+      sendJson(res, { status: 400, body: { error: 'รูปแบบ JSON ไม่ถูกต้อง' } }, req);
       return;
     }
     const out = handle(db, {
@@ -125,7 +162,7 @@ const server = createServer((req, res) => {
       body,
       ip: clientIp(req),
     });
-    sendJson(res, out);
+    sendJson(res, out, req);
   });
 });
 

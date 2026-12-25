@@ -2,19 +2,19 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypt
 
 /** บัญชีนำร่องเริ่มต้น — หลังเปิดระบบแล้วจัดการผ่านหน้า “ผู้ใช้” ได้ */
 export const PILOT_USERS = {
-  'pilot-nurse': { user: 'pilot-nurse', role: 'nurse' },
-  'pilot-exec': { user: 'pilot-exec', role: 'exec' },
-  'pilot-data': { user: 'pilot-data', role: 'data' },
+  nurse1: { user: 'nurse1', role: 'nurse' },
+  nurse2: { user: 'nurse2', role: 'exec' },
+  nurse3: { user: 'nurse3', role: 'data' },
 };
 
 /**
  * รหัสผ่านเริ่มต้นใช้ได้เฉพาะเครื่องพัฒนา ห้ามใช้บนเซิร์ฟเวอร์จริง
- * ตั้งรหัสจริงผ่าน env NURSING_PASSWORDS เป็น JSON เช่น {"pilot-nurse":"..."}
+ * ตั้งรหัสจริงผ่าน env NURSING_PASSWORDS เป็น JSON เช่น {"nurse1":"..."}
  */
 const DEV_PASSWORDS = {
-  'pilot-nurse': 'nurse-pilot-2569',
-  'pilot-exec': 'exec-pilot-2569',
-  'pilot-data': 'data-pilot-2569',
+  'nurse1': '123456',
+  'nurse2': '123456',
+  'nurse3': '123456',
 };
 
 export const SESSION_COOKIE = 'nursing_session';
@@ -74,7 +74,7 @@ function hashFor(user, password) {
 export function ensureUsers(db, now = new Date()) {
   const at = now.toISOString();
   const custom = configuredPasswords();
-  const select = db.prepare('SELECT user, password_hash FROM users WHERE user = ?');
+  const select = db.prepare('SELECT user, role, password_hash FROM users WHERE user = ?');
   const insert = db.prepare(
     `INSERT INTO users (user, role, password_hash, active, created_at, updated_at, failed_count, locked_until)
      VALUES (?, ?, ?, 1, ?, ?, 0, NULL)`,
@@ -86,8 +86,13 @@ export function ensureUsers(db, now = new Date()) {
     const existing = select.get(name);
     if (!existing) {
       insert.run(name, account.role, hashFor(name, password), at, at);
-    } else if (typeof custom[name] === 'string' && !checkPassword(custom[name], existing.password_hash)) {
-      update.run(hashFor(name, password), at, name);
+    } else {
+      if (existing.role !== account.role) {
+        db.prepare('UPDATE users SET role = ?, updated_at = ? WHERE user = ?').run(account.role, at, name);
+      }
+      if (typeof custom[name] === 'string' && !checkPassword(custom[name], existing.password_hash)) {
+        update.run(hashFor(name, password), at, name);
+      }
     }
   }
 }

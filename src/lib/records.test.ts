@@ -28,7 +28,7 @@ describe('buildMatrix', () => {
       flag: 'ok',
       status: 'ok',
       origin: 'web',
-      updatedBy: 'pilot-nurse',
+      updatedBy: 'nurse1',
       updatedAt: '2026-11-30T00:00:00Z',
       version: 1,
     };

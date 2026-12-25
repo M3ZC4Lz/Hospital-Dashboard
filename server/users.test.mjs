@@ -20,16 +20,16 @@ function signIn(db, user, password = passwordFor(user)) {
 
 test('ผู้รับผิดชอบข้อมูลเห็นบัญชีทั้งหมดพร้อมหน่วยงาน', () => {
   const db = setup();
-  const res = call(db, { path: '/api/users', headers: authHeaders(db, 'pilot-data') });
+  const res = call(db, { path: '/api/users', headers: authHeaders(db, 'nurse3') });
   assert.equal(res.status, 200);
   const names = res.body.users.map((u) => u.user);
-  assert.deepEqual(names, ['pilot-data', 'pilot-exec', 'pilot-nurse']);
-  assert.ok(res.body.users.find((u) => u.user === 'pilot-nurse').units.includes('W5'));
+  assert.deepEqual(names, ['nurse1', 'nurse2', 'nurse3']);
+  assert.ok(res.body.users.find((u) => u.user === 'nurse1').units.includes('W5'));
 });
 
 test('พยาบาลและผู้บริหารจัดการบัญชีไม่ได้', () => {
   const db = setup();
-  for (const user of ['pilot-nurse', 'pilot-exec']) {
+  for (const user of ['nurse1', 'nurse2']) {
     const res = call(db, { path: '/api/users', headers: authHeaders(db, user) });
     assert.equal(res.status, 403);
   }
@@ -37,7 +37,7 @@ test('พยาบาลและผู้บริหารจัดการ�
 
 test('สร้างบัญชีใหม่ กำหนดหน่วย และเข้าสู่ระบบได้', () => {
   const db = setup();
-  const admin = authHeaders(db, 'pilot-data');
+  const admin = authHeaders(db, 'nurse3');
   const created = call(db, {
     method: 'POST',
     path: '/api/users',
@@ -72,7 +72,7 @@ test('สร้างบัญชีใหม่ กำหนดหน่วย 
 
 test('ปิดใช้งานบัญชีแล้วเซสชันเดิมใช้ไม่ได้', () => {
   const db = setup();
-  const admin = authHeaders(db, 'pilot-data');
+  const admin = authHeaders(db, 'nurse3');
   call(db, {
     method: 'POST',
     path: '/api/users',
@@ -95,17 +95,17 @@ test('ปิดใช้งานบัญชีแล้วเซสชัน�
 
 test('ปิดใช้งานหรือลดสิทธิ์ตัวเองไม่ได้', () => {
   const db = setup();
-  const admin = authHeaders(db, 'pilot-data');
+  const admin = authHeaders(db, 'nurse3');
   const off = call(db, {
     method: 'PATCH',
-    path: '/api/users/pilot-data',
+    path: '/api/users/nurse3',
     headers: admin,
     body: { active: false },
   });
   assert.equal(off.status, 400);
   const demote = call(db, {
     method: 'PATCH',
-    path: '/api/users/pilot-data',
+    path: '/api/users/nurse3',
     headers: admin,
     body: { role: 'exec' },
   });
@@ -115,12 +115,12 @@ test('ปิดใช้งานหรือลดสิทธิ์ตัว�
 test('รหัสผ่านผิดถูกบันทึก และล็อกบัญชีหลังผิดติดกัน 10 ครั้ง', () => {
   const db = setup();
   for (let i = 0; i < 9; i += 1) {
-    assert.equal(signIn(db, 'pilot-nurse', 'wrong-password').status, 401);
+    assert.equal(signIn(db, 'nurse1', 'wrong-password').status, 401);
   }
-  assert.equal(signIn(db, 'pilot-nurse', 'wrong-password').status, 429);
-  assert.equal(signIn(db, 'pilot-nurse', passwordFor('pilot-nurse')).status, 429);
+  assert.equal(signIn(db, 'nurse1', 'wrong-password').status, 429);
+  assert.equal(signIn(db, 'nurse1', passwordFor('nurse1')).status, 429);
 
-  const audit = call(db, { path: '/api/audit', headers: authHeaders(db, 'pilot-data') });
+  const audit = call(db, { path: '/api/audit', headers: authHeaders(db, 'nurse3') });
   assert.ok(audit.body.events.some((e) => e.action === 'auth.login_failed'));
   assert.ok(audit.body.events.some((e) => e.action === 'auth.login_locked'));
 });
@@ -128,25 +128,25 @@ test('รหัสผ่านผิดถูกบันทึก และล�
 test('ผู้รับผิดชอบข้อมูลปลดล็อกบัญชีที่ถูกล็อกได้ (หรือปลดอัตโนมัติเมื่อตั้งรหัสใหม่)', () => {
   const db = setup();
   for (let i = 0; i < 10; i += 1) {
-    signIn(db, 'pilot-nurse', 'wrong-password');
+    signIn(db, 'nurse1', 'wrong-password');
   }
-  assert.equal(signIn(db, 'pilot-nurse', passwordFor('pilot-nurse')).status, 429);
+  assert.equal(signIn(db, 'nurse1', passwordFor('nurse1')).status, 429);
 
   const unlocked = call(db, {
     method: 'PATCH',
-    path: '/api/users/pilot-nurse',
-    headers: authHeaders(db, 'pilot-data'),
+    path: '/api/users/nurse1',
+    headers: authHeaders(db, 'nurse3'),
     body: { unlock: true },
   });
   assert.equal(unlocked.status, 200);
   assert.equal(unlocked.body.user.lockedUntil, null);
-  assert.equal(signIn(db, 'pilot-nurse', passwordFor('pilot-nurse')).status, 200);
+  assert.equal(signIn(db, 'nurse1', passwordFor('nurse1')).status, 200);
 });
 
 test('ออกจากระบบทุกเครื่องยกเลิกทุกเซสชันของบัญชี', () => {
   const db = setup();
-  const first = signIn(db, 'pilot-nurse');
-  const second = signIn(db, 'pilot-nurse');
+  const first = signIn(db, 'nurse1');
+  const second = signIn(db, 'nurse1');
   const cookie1 = String(first.headers['set-cookie']).split(';')[0];
   const cookie2 = String(second.headers['set-cookie']).split(';')[0];
 
@@ -158,8 +158,8 @@ test('ออกจากระบบทุกเครื่องยกเล�
 
 test('ผู้ใช้เปลี่ยนรหัสผ่านตัวเองได้ และยกเลิกเซสชันเครื่องอื่น', () => {
   const db = setup();
-  const s1 = signIn(db, 'pilot-nurse');
-  const s2 = signIn(db, 'pilot-nurse');
+  const s1 = signIn(db, 'nurse1');
+  const s2 = signIn(db, 'nurse1');
   const c1 = String(s1.headers['set-cookie']).split(';')[0];
   const c2 = String(s2.headers['set-cookie']).split(';')[0];
 
@@ -175,7 +175,7 @@ test('ผู้ใช้เปลี่ยนรหัสผ่านตัว�
     method: 'POST',
     path: '/api/account/password',
     headers: { cookie: c1 },
-    body: { currentPassword: passwordFor('pilot-nurse'), newPassword: 'short' },
+    body: { currentPassword: passwordFor('nurse1'), newPassword: 'short' },
   });
   assert.equal(short.status, 400);
 
@@ -183,10 +183,10 @@ test('ผู้ใช้เปลี่ยนรหัสผ่านตัว�
     method: 'POST',
     path: '/api/account/password',
     headers: { cookie: c1 },
-    body: { currentPassword: passwordFor('pilot-nurse'), newPassword: 'new-nurse-pass-2569' },
+    body: { currentPassword: passwordFor('nurse1'), newPassword: 'new-nurse-pass-2569' },
   });
   assert.equal(okRes.status, 200);
   assert.equal(call(db, { path: '/api/session', headers: { cookie: c1 } }).status, 200);
   assert.equal(call(db, { path: '/api/session', headers: { cookie: c2 } }).status, 401);
-  assert.equal(signIn(db, 'pilot-nurse', 'new-nurse-pass-2569').status, 200);
+  assert.equal(signIn(db, 'nurse1', 'new-nurse-pass-2569').status, 200);
 });

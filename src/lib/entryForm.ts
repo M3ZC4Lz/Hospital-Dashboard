@@ -48,10 +48,8 @@ export function entryProgress(metricIds: string[], values: EntryValue[]): { fill
 }
 
 export function isPeriodEditable(role: string, period: string, today = new Date()): boolean {
-  if (role === 'data') {
-    const bkk = new Date(today.getTime() + 7 * 60 * 60 * 1000);
-    return period <= `${bkk.getUTCFullYear()}-${String(bkk.getUTCMonth() + 1).padStart(2, '0')}`;
-  }
+  // ผู้รับผิดชอบข้อมูลเปิดงวดปีใหม่/ปีถัดไปได้เอง ส่วนบทบาทอื่นยังจำกัดช่วงเวลา
+  if (role === 'data') return /^\d{4}-\d{2}$/.test(period);
   if (role !== 'nurse') return false;
   const bkk = new Date(today.getTime() + 7 * 60 * 60 * 1000);
   const y = bkk.getUTCFullYear();

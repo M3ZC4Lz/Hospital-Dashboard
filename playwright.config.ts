@@ -31,7 +31,8 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: `node node_modules/vite/bin/vite.js --port ${WEB_PORT} --host 127.0.0.1`,
+      // --bypass-lock: ให้รัน E2E ได้แม้มี Vite dev server ของผู้ใช้เปิดอยู่ที่พอร์ต 5173
+      command: `node node_modules/vite/bin/vite.js --port ${WEB_PORT} --host 127.0.0.1 --bypass-lock`,
       url: WEB_URL,
       env: { VITE_API_TARGET: API_URL },
       reuseExistingServer: false,

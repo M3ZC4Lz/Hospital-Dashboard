@@ -27,6 +27,7 @@ export interface RateRowView {
   missingMonths: number;
   target: number | null;
   passes: boolean | null;
+  targetPending: boolean;
   smallN: boolean;
   definitionStatus: RateDef['definitionStatus'];
   definitionNote: string;
@@ -55,6 +56,7 @@ export function rateRows(
         missingMonths: v.missingMonths,
         target: v.target,
         passes: v.passes,
+        targetPending: v.targetPending,
         smallN: v.smallN,
         definitionStatus: def.definitionStatus,
         definitionNote: def.definitionNote,
@@ -133,7 +135,11 @@ export function RateList({ rows, compact, selectedId }: { rows: RateRowView[]; c
             {row.months ? ` · ${row.months} เดือน` : ''}
             {row.missingMonths ? ` · ขาด ${row.missingMonths} เดือน` : ''}
             {row.smallN ? ' · ตัวส่วนน้อยกว่าที่ควรสรุป' : ''}
-            {row.target === null ? ' · ยังไม่กำหนดเกณฑ์' : ` · เป้า ${row.passes === false ? 'ไม่ผ่าน' : 'ผ่าน'} ≤ ${nf(row.target)}`}
+            {row.targetPending
+              ? ' · เกณฑ์เป้าหมายรอยืนยัน'
+              : row.target === null
+                ? ' · ยังไม่กำหนดเกณฑ์เป้าหมาย'
+                : ` · เป้า ${row.passes === false ? 'ไม่ผ่าน' : 'ผ่าน'} ≤ ${nf(row.target)}`}
             {row.definitionStatus === 'pending' ? <b className="rate-flag">{DEFINITION_PENDING_LABEL}</b> : null}
           </span>
         </button>
@@ -167,6 +173,8 @@ export function RateGroupPanel({
 }) {
   const rows = rateRows(groupDefs(computeRates(group, periods)), periods, role, onOpen);
   const pending = rows.filter((r) => r.definitionStatus === 'pending').length;
+  const hasTarget = rows.some((r) => r.target !== null);
+  const missingTargets = rows.filter((r) => r.target === null && !r.targetPending).length;
   return (
     <section className={`panel ${width}`}>
       <PanelHead
@@ -175,8 +183,10 @@ export function RateGroupPanel({
       />
       <RateList rows={rows} selectedId={selectedId} />
       <p className="caption">
-        อัตรา = ตัวตั้ง ÷ ตัวหาร · “—” คือคำนวณไม่ได้ ไม่ใช่ศูนย์ · ขีดดำ = เกณฑ์เป้าหมาย
+        “—” = คำนวณไม่ได้ ไม่ใช่ศูนย์
+        {hasTarget ? ' · ขีดดำ = เกณฑ์เป้าหมาย' : ''}
         {pending ? ` · ${pending} อัตรารอยืนยันนิยาม` : ''}
+        {missingTargets ? ' · ยังไม่กำหนดเกณฑ์เป้าหมาย' : ''}
       </p>
     </section>
   );
@@ -196,11 +206,12 @@ export function BedOccupancyPanel({
   const rows = occupancyRows(periods);
   const known = rows.filter((r) => r.value !== null);
   const missing = rows.filter((r) => r.value === null);
+  const noBeds = known.length === 0;
   return (
     <section className={`panel ${width}`}>
       <PanelHead
         th="อัตราครองเตียงรายหอผู้ป่วย"
-        right={<span className="panel-chip">{missing.length ? 'ยังขาดจำนวนเตียง' : 'เทียบกับเตียงที่เปิดใช้'}</span>}
+        right={<span className="panel-chip">{noBeds ? 'ยังไม่กำหนดจำนวนเตียง' : 'เทียบกับเตียงที่เปิดใช้'}</span>}
       />
       {known.length ? (
         <div className="occupancy-list" role="list">
@@ -227,14 +238,18 @@ export function BedOccupancyPanel({
       ) : null}
       {missing.length ? (
         <div className="occupancy-empty">
-          <strong>ยังไม่มีจำนวนเตียง</strong>
-          <span>ต้องเพิ่มจำนวนเตียงก่อนจึงคำนวณอัตราได้</span>
+          <strong>{noBeds ? 'ยังไม่กำหนดจำนวนเตียง' : 'ไม่มีข้อมูลบางหน่วยงาน'}</strong>
+          <span>
+            {noBeds
+              ? 'ต้องกำหนดจำนวนเตียงของแต่ละหอผู้ป่วยก่อน จึงจะคำนวณอัตราครองเตียงได้'
+              : 'หน่วยงานที่เหลือยังไม่มีวันนอนในช่วงเวลาที่เลือก'}
+          </span>
           <span className="muted-line">รอ: {missing.map((r) => r.label).join(' · ')}</span>
         </div>
       ) : null}
       <p className="caption">
         อัตราครองเตียง = วันนอน ÷ (เตียง × วัน)
-        {missing.length ? ' · รอยืนยันจำนวนเตียง' : ''}
+        {noBeds ? ' · ยังไม่กำหนดจำนวนเตียง' : ''}
       </p>
     </section>
   );

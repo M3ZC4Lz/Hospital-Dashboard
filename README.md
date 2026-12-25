@@ -35,9 +35,14 @@ pnpm install
 pnpm dev
 ```
 
-เปิด http://127.0.0.1:5173 — Vite proxy `/api` ไปที่ `http://127.0.0.1:8787` ให้อัตโนมัติ
-(ใช้ `127.0.0.1` ไม่ใช่ `localhost` เพราะบน Windows `localhost` อาจชี้ไป `::1` แล้ว proxy ต่อ API ไม่ติด;
-เปลี่ยนปลายทางได้ด้วย `VITE_API_TARGET`)
+`pnpm dev` สตาร์ตทั้ง API (พอร์ต 8787) และ Vite (พอร์ต 5173) พร้อมกันในคำสั่งเดียว — รอ API ตอบ `/api/health` ก่อนแล้วค่อยเปิด Vite
+และถ้า API ที่สตาร์ตไว้ตายหรือไม่ตอบ `/api/health` จะเริ่มใหม่ให้อัตโนมัติ
+ถ้ามี API ที่ทำงานอยู่แล้วที่พอร์ต 8787 (เช่นรัน `pnpm server:forever` ไว้) จะใช้ตัวเดิมและเปิดแค่ Vite
+เปลี่ยนพอร์ต API ได้ด้วย `PORT` และพอร์ต Vite ได้ด้วย `VITE_PORT` เช่น `PORT=8790 VITE_PORT=5190 pnpm dev`
+
+เปิด http://127.0.0.1:5173 — Vite proxy `/api` ไปที่ API ให้อัตโนมัติ (ค่าเริ่มต้น `http://127.0.0.1:8787`;
+ใช้ `127.0.0.1` ไม่ใช่ `localhost` เพราะบน Windows `localhost` อาจชี้ไป `::1` แล้ว proxy ต่อ API ไม่ติด;
+เปลี่ยนปลายทางเองได้ด้วย `VITE_API_TARGET`)
 
 ครั้งแรกจะพบหน้าเข้าสู่ระบบ ใช้บัญชีนำร่อง (ดูหัวข้อ “การยืนยันตัวตน”) — สิทธิ์ถูกกำหนดจากเซิร์ฟเวอร์
 สลับเองในเบราว์เซอร์ไม่ได้อีกแล้ว
@@ -72,7 +77,7 @@ cp .env.sample .env
 | `PORT` | `8787` | พอร์ตของ API |
 | `DB_PATH` | `server/data/nursing.sqlite` | ที่เก็บไฟล์ SQLite (ใช้ `:memory:` สำหรับทดลองได้) |
 | `DIST_DIR` | `dist` | โฟลเดอร์ไฟล์เว็บสำหรับโหมด production |
-| `NURSING_PASSWORDS` | — | JSON กำหนดรหัสผ่านจริง เช่น `{"pilot-nurse":"..."}`; ไม่ตั้ง = ใช้รหัสผ่านเริ่มต้นสำหรับพัฒนา |
+| `NURSING_PASSWORDS` | — | JSON กำหนดรหัสผ่านจริง เช่น `{"nurse1":"..."}`; ไม่ตั้ง = ใช้รหัสผ่านเริ่มต้นสำหรับพัฒนา |
 | `COOKIE_SECURE` | — | ตั้ง `1` เมื่อเสิร์ฟผ่าน HTTPS เพื่อให้คุกกี้มี `Secure` |
 | `TRUST_PROXY` | — | ตั้ง `1` เมื่ออยู่หลัง reverse proxy ที่เชื่อถือได้ เพื่อใช้ `X-Forwarded-For` จำกัดอัตรา per IP |
 | `LOGIN_RATE_LIMIT` | `8` | จำนวนครั้งล็อกอินต่อ IP ใน 10 นาที (E2E ตั้ง 100) |
@@ -99,14 +104,14 @@ cp .env.sample .env
 
 | บัญชี | สิทธิ์ | รหัสผ่านเริ่มต้น |
 |---|---|---|
-| `pilot-nurse` | พยาบาลวิชาชีพ | `nurse-pilot-2569` |
-| `pilot-exec` | ผู้บริหาร | `exec-pilot-2569` |
-| `pilot-data` | ผู้รับผิดชอบข้อมูล | `data-pilot-2569` |
+| `nurse1` | พยาบาลวิชาชีพ | `123456` |
+| `nurse2` | ผู้บริหาร | `123456` |
+| `nurse3` | ผู้รับผิดชอบข้อมูล | `123456` |
 
 ตั้งรหัสจริงก่อนใช้งานจริง:
 
 ```bash
-NURSING_PASSWORDS='{"pilot-nurse":"...","pilot-exec":"...","pilot-data":"..."}' pnpm server
+NURSING_PASSWORDS='{"nurse1":"...","nurse2":"...","nurse3":"..."}' pnpm server
 ```
 
 ยังไม่มี SSO — ต้องต่อระบบยืนยันตัวตนของโรงพยาบาลก่อนใช้กับผู้ใช้จริง
@@ -118,6 +123,35 @@ pnpm server                                  # http://localhost:8787
 PORT=8788 DB_PATH=/tmp/test.sqlite pnpm server
 ```
 
+### ให้ API ทำงานตลอดเวลา (ไม่เจอ HTTP 502)
+
+502 จากหน้าเว็บแปลว่า Vite ต่อ API (พอร์ต 8787) ไม่ได้ เพราะโปรเซส API หยุดไปแล้ว
+รันผ่านตัวคุมโปรเซสแทน เพื่อให้เริ่ม API ใหม่ให้อัตโนมัติเมื่อโปรเซสตายหรือไม่ตอบ `/api/health`:
+
+```bash
+pnpm server:forever                          # รับ env เดียวกับ pnpm server (PORT, DB_PATH, NURSING_PASSWORDS)
+HEALTH_INTERVAL_MS=15000 pnpm server:forever # ตรวจ /api/health ถี่ขึ้น (ค่าเริ่มต้น 30 วินาที)
+```
+
+- ตรวจ `/api/health` ทุก 30 วินาที ถ้าพลาด 3 ครั้งติดจะปิดโปรเซสเดิมแล้วเริ่มใหม่
+- ถ้าโปรเซสลูกออกเอง จะเริ่มใหม่ใน 1 วินาที และถอยเป็นไม่เกิน 10 วินาทีเมื่อล้มซ้ำ
+- กด `Ctrl+C` เพื่อหยุดทั้งตัวคุมและ API
+
+ให้เริ่มเองตอนเปิดเครื่อง (Windows Task Scheduler ของผู้ใช้ปัจจุบัน ไม่ต้องสิทธิ์ผู้ดูแลระบบ):
+
+```powershell
+schtasks /Create /TN "Nursing API" /SC ONLOGON /TR "\"C:\Program Files\nodejs\node.exe\" \"C:\Users\hp\Documents\Hospital-Dashboard\scripts\serve-forever.mjs\"" /F
+schtasks /Run /TN "Nursing API"    # เริ่มเดี๋ยวนี้
+schtasks /Query /TN "Nursing API"  # ดูสถานะ
+schtasks /Delete /TN "Nursing API" /F  # ยกเลิก
+```
+
+- หน้าต่าง console ที่เปิดจะต้องเปิดค้างไว้ ถ้าปิดหน้าต่าง API จะหยุด (งานจะเริ่มใหม่ตอนล็อกอินครั้งถัดไป)
+- ถ้าจะให้ซ่อนหน้าต่าง ให้สร้างทางลัดหรือสั่งผ่าน `powershell.exe -WindowStyle Hidden`
+- ทางเลือกอื่น: ติดตั้งเป็นบริการ Windows ด้วย [NSSM](https://nssm.cc/) หรือใช้ `pm2` (`pm2 start server/index.mjs --name nursing-api` แล้ว `pm2 save && pm2-startup install`)
+- ในโหมดพัฒนา `pnpm dev` รัน API พร้อม Vite ให้เองอยู่แล้ว (ถ้าใช้ `pnpm server:forever` อยู่ จะใช้ API ตัวนั้นต่อ)
+- หรือใช้โหมด production (`pnpm build` แล้วให้ API เสิร์ฟทั้งเว็บและ API ที่พอร์ตเดียว)
+
 ครั้งแรกที่รัน ระบบจะสร้างตารางและนำเข้าข้อมูลจาก `dataset.json` ให้อัตโนมัติ (`seed`) โดยไม่ลบแถวที่กรอกผ่านเว็บ
 
 ตรวจว่า API ทำงาน:
@@ -126,7 +160,7 @@ PORT=8788 DB_PATH=/tmp/test.sqlite pnpm server
 curl http://localhost:8787/api/health                        # {"ok":true} — ไม่ต้องเข้าสู่ระบบ
 curl -c jar.txt -X POST http://localhost:8787/api/login \
   -H 'content-type: application/json' \
-  -d '{"user":"pilot-data","password":"data-pilot-2569"}'
+  -d '{"user":"nurse1","password":"123456"}'
 curl -b jar.txt http://localhost:8787/api/dataset            # เส้นทางอื่นต้องมีคุกกี้เซสชัน
 ```
 
@@ -136,7 +170,7 @@ API เสิร์ฟไฟล์เว็บจาก `dist/` ให้ด้�
 
 ```bash
 pnpm build
-COOKIE_SECURE=1 NURSING_PASSWORDS='{"pilot-data":"..."}' pnpm server   # http://localhost:8787
+COOKIE_SECURE=1 NURSING_PASSWORDS='{"nurse1":"...","nurse2":"...","nurse3":"..."}' pnpm server   # http://localhost:8787
 ```
 
 - ตั้ง reverse proxy (Caddy/Nginx) ทำ HTTPS แล้วส่งต่อพอร์ต 8787

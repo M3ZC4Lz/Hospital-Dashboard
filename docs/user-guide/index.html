@@ -4,6 +4,12 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>คู่มือการใช้งาน — แดชบอร์ดฝ่ายการพยาบาล</title>
+<script>
+try {
+  var savedTheme = localStorage.getItem('guide-theme');
+  if (savedTheme === 'dark' || savedTheme === 'light') document.documentElement.setAttribute('data-theme', savedTheme);
+} catch (e) {}
+</script>
 <style>
   :root {
     --teal: #0f766e;
@@ -15,41 +21,98 @@
     --ink: #1f2937;
     --muted: #6b7280;
     --line: #e5e7eb;
+    --soft: #f9fafb;
+    --code-bg: #f3f4f6;
+    --kbd-bg: #e5e7eb;
+    --kbd-line: #d1d5db;
+    --note-bg: #fff7ed;
+    --note-line: #fed7aa;
+    --note-ink: #7c2d12;
+    --img-bg: #f8fafc;
+    --topbar: rgba(255, 255, 255, .92);
+    --doc-size: 16px;
+  }
+  html[data-theme="dark"] {
+    --teal: #2dd4bf;
+    --teal-dark: #5eead4;
+    --teal-soft: #134e4a;
+    --amber: #fbbf24;
+    --bg: #0b1220;
+    --card: #111c2e;
+    --ink: #e2e8f0;
+    --muted: #94a3b8;
+    --line: #243247;
+    --soft: #0f1a2b;
+    --code-bg: #1e293b;
+    --kbd-bg: #1e293b;
+    --kbd-line: #334155;
+    --note-bg: #2a1c0c;
+    --note-line: #7c3a12;
+    --note-ink: #fed7aa;
+    --img-bg: #0f1a2b;
+    --topbar: rgba(11, 18, 32, .92);
   }
   * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
   body {
     margin: 0;
     font-family: "Sarabun", "Noto Sans Thai", "Segoe UI", Tahoma, sans-serif;
     color: var(--ink);
     background: var(--bg);
     line-height: 1.65;
-    font-size: 16px;
+    font-size: var(--doc-size);
   }
-  .page { max-width: 1100px; margin: 0 auto; padding: 24px 20px 64px; }
+  [hidden] { display: none !important; }
+  .progress { position: fixed; top: 0; left: 0; height: 3px; width: 0; background: linear-gradient(90deg, var(--teal), #22c55e); z-index: 95; transition: width .1s linear; }
+  .topbar { position: fixed; top: 3px; left: 0; right: 0; z-index: 90; background: var(--topbar); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .topbar-inner { max-width: 1100px; margin: 0 auto; padding: 8px 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .brand { font-weight: 700; color: var(--teal-dark); font-size: 15px; white-space: nowrap; margin-right: auto; }
+  .search-box { position: relative; flex: 1 1 220px; max-width: 340px; min-width: 150px; }
+  .search-box input { width: 100%; padding: 8px 30px 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font: inherit; font-size: 14px; outline: none; }
+  .search-box input:focus { border-color: var(--teal); box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 20%, transparent); }
+  .search-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--muted); font-size: 18px; cursor: pointer; line-height: 1; padding: 2px 6px; display: none; }
+  .search-clear.show { display: block; }
+  .search-status { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .tool-group { display: flex; gap: 4px; align-items: center; }
+  .tool-btn { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; min-height: 34px; white-space: nowrap; }
+  .tool-btn:hover { border-color: var(--teal); color: var(--teal-dark); }
+  .tool-btn:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+  .page { max-width: 1100px; margin: 0 auto; padding: 78px 20px 80px; }
   h1 { font-size: 28px; color: var(--teal-dark); margin: 0 0 8px; }
   h2 { font-size: 22px; color: var(--teal-dark); margin: 32px 0 12px; padding-top: 8px; border-top: 2px solid var(--teal-soft); }
   h3 { font-size: 17px; color: var(--ink); margin: 18px 0 6px; }
   p { margin: 8px 0; }
   a { color: var(--teal); }
+  section { scroll-margin-top: 80px; }
   .cover { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px; margin-bottom: 24px; }
   .cover h1 { font-size: 32px; }
   .cover .sub { color: var(--muted); margin: 4px 0 14px; }
   .cover .meta { display: flex; flex-wrap: wrap; gap: 8px; }
   .cover .meta span { background: var(--teal-soft); color: var(--teal-dark); padding: 4px 10px; border-radius: 999px; font-size: 13px; }
-  .note { background: #fff7ed; border: 1px solid #fed7aa; color: #7c2d12; padding: 12px 14px; border-radius: 10px; margin: 14px 0; font-size: 14px; }
-  .note strong { color: #7c2d12; }
+  .note { background: var(--note-bg); border: 1px solid var(--note-line); color: var(--note-ink); padding: 12px 14px; border-radius: 10px; margin: 14px 0; font-size: 14px; }
+  .note strong { color: var(--note-ink); }
+  .note.info { background: var(--teal-soft); border-color: var(--teal); color: var(--ink); }
+  .note.info strong { color: var(--teal-dark); }
   .toc { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 24px; margin-bottom: 24px; }
   .toc h2 { margin-top: 0; border-top: none; padding-top: 0; }
   .toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 32px; }
   .toc li { margin: 4px 0; break-inside: avoid; }
   .toc a { text-decoration: none; }
   .toc a:hover { text-decoration: underline; }
-  figure { margin: 16px 0 24px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-  figure img { display: block; width: 100%; height: auto; }
-  figcaption { padding: 10px 14px; font-size: 13px; color: var(--muted); background: #f9fafb; border-top: 1px solid var(--line); }
+  .toc a.active { color: var(--teal-dark); font-weight: 700; text-decoration: underline; }
+  .no-results { background: var(--card); border: 1px dashed var(--line); padding: 18px; border-radius: 12px; text-align: center; color: var(--muted); }
+  figure { margin: 16px auto 22px; max-width: 820px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  figure img { display: block; width: auto; max-width: 100%; max-height: 420px; height: auto; margin: 0 auto; background: var(--img-bg); cursor: zoom-in; }
+  figure img:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+  .grid2 figure img { max-height: 240px; }
+  figure.phone-shot { max-width: 420px; }
+  figure.phone-shot img { max-height: 460px; }
+  figcaption { padding: 10px 14px; font-size: 13px; color: var(--muted); background: var(--soft); border-top: 1px solid var(--line); }
+  h2 .anchor-btn { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; margin-left: 6px; padding: 2px 6px; border-radius: 6px; vertical-align: middle; opacity: .55; }
+  h2 .anchor-btn:hover { opacity: 1; color: var(--teal); background: var(--teal-soft); }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .grid2 figure { margin: 0; }
-  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } .toc ol { columns: 1; } }
+  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 14px; background: var(--card); border-radius: 8px; overflow: hidden; }
   th, td { border: 1px solid var(--line); padding: 8px 10px; vertical-align: top; }
   th { background: var(--teal-soft); color: var(--teal-dark); font-weight: 700; text-align: left; }
@@ -58,21 +121,83 @@
   ol.steps li { margin: 6px 0; }
   .kv { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; margin: 8px 0; }
   .kv b { color: var(--teal-dark); }
-  code { font-family: "Consolas", "SFMono-Regular", monospace; background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  code { font-family: "Consolas", "SFMono-Regular", monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
   .badge { display: inline-block; background: var(--teal-soft); color: var(--teal-dark); padding: 2px 8px; border-radius: 999px; font-size: 12px; margin: 2px 2px 0 0; }
-  .kbd { font-family: "Consolas", monospace; background: #e5e7eb; border: 1px solid #d1d5db; border-radius: 4px; padding: 1px 6px; font-size: 12px; }
+  .kbd { font-family: "Consolas", monospace; background: var(--kbd-bg); border: 1px solid var(--kbd-line); border-radius: 4px; padding: 1px 6px; font-size: 12px; }
   .section { margin-bottom: 20px; }
   .small { font-size: 13px; color: var(--muted); }
-  @media print {
-    body { background: #fff; }
-    .page { max-width: none; padding: 0; }
-    figure { break-inside: avoid; }
-    h2 { break-before: page; }
-    .toc { break-after: page; }
+  .lightbox { position: fixed; inset: 0; z-index: 200; background: rgba(5, 10, 20, .9); display: none; flex-direction: column; align-items: center; justify-content: center; padding: 16px; gap: 10px; }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 96vw; max-height: 78vh; object-fit: contain; border-radius: 8px; background: #fff; box-shadow: 0 20px 50px rgba(0, 0, 0, .4); }
+  .lightbox-cap { color: #e5e7eb; font-size: 13px; text-align: center; max-width: 760px; margin: 0; }
+  .lightbox-count { color: #9ca3af; font-size: 12px; margin: 0; }
+  .lightbox-btn { position: fixed; top: 50%; transform: translateY(-50%); border: 0; background: rgba(255, 255, 255, .12); color: #fff; font-size: 26px; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; }
+  .lightbox-btn:hover { background: rgba(255, 255, 255, .25); }
+  .lightbox-btn.prev { left: 12px; }
+  .lightbox-btn.next { right: 12px; }
+  .lightbox-close { position: fixed; top: 14px; right: 14px; border: 0; background: rgba(255, 255, 255, .15); color: #fff; font-size: 22px; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; }
+  .back-top { position: fixed; right: 16px; bottom: 18px; z-index: 70; width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--teal-dark); font-size: 18px; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, .15); display: none; }
+  .back-top.show { display: block; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(16px); background: #111827; color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 13px; z-index: 210; opacity: 0; pointer-events: none; transition: all .2s; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  @media (max-width: 900px) {
+    .page { padding: 78px 16px 72px; }
+    figure img { max-height: 260px; }
+    .grid2 figure img { max-height: 190px; }
+    figure.phone-shot img { max-height: 320px; }
+    h1 { font-size: 24px; }
+    .cover h1 { font-size: 26px; }
+    h2 { font-size: 20px; }
+  }
+  @media (max-width: 640px) {
+    body { line-height: 1.6; }
+    .page { padding: 112px 10px 64px; }
+    .topbar-inner { padding: 6px 10px; gap: 6px; }
+    .brand { font-size: 13px; }
+    .search-box { order: 5; flex-basis: 100%; max-width: none; }
+    .search-status { order: 6; }
+    .tool-btn { padding: 5px 8px; font-size: 12px; min-height: 32px; }
+    h1 { font-size: 21px; }
+    .cover { padding: 18px 16px; border-radius: 12px; }
+    .cover h1 { font-size: 22px; }
+    h2 { font-size: 18px; margin: 22px 0 10px; }
+    h3 { font-size: 16px; }
+    .note { font-size: 13px; }
+    .toc { padding: 16px; }
+    .toc ol { columns: 1; }
+    figure { margin: 12px auto 18px; border-radius: 10px; }
+    figure img { max-height: 170px; padding: 4px; }
+    .grid2 { gap: 10px; grid-template-columns: 1fr; }
+    .grid2 figure img { max-height: 150px; }
+    figure.phone-shot img { max-height: 300px; }
+    figcaption { padding: 8px 10px; font-size: 12px; line-height: 1.5; }
+    table { font-size: 13px; }
+    th, td { padding: 6px 8px; }
+    .table-scroll { border: 1px solid var(--line); border-radius: 8px; margin: 10px 0 16px; }
+    .table-scroll table { margin: 0; border: 0; min-width: 520px; }
+    .kv { grid-template-columns: 1fr; gap: 2px 0; }
+    .kv span { margin-bottom: 8px; }
+    section { scroll-margin-top: 124px; }
   }
 </style>
 </head>
 <body>
+<div class="progress" id="progress" aria-hidden="true"></div>
+<header class="topbar" role="banner">
+  <div class="topbar-inner">
+    <span class="brand">คู่มือการใช้งาน</span>
+    <div class="search-box">
+      <input id="guideSearch" type="search" placeholder="ค้นหา เช่น คีย์ลัด, ส่งออก, ล็อกงวด" aria-label="ค้นหาในคู่มือ" autocomplete="off" />
+      <button type="button" class="search-clear" id="searchClear" aria-label="ล้างคำค้นหา">×</button>
+    </div>
+    <span class="search-status" id="searchStatus" aria-live="polite"></span>
+    <div class="tool-group">
+      <button type="button" class="tool-btn" id="fontDown" aria-label="ลดขนาดตัวอักษร" title="ลดขนาดตัวอักษร">A−</button>
+      <button type="button" class="tool-btn" id="fontUp" aria-label="เพิ่มขนาดตัวอักษร" title="เพิ่มขนาดตัวอักษร">A+</button>
+      <button type="button" class="tool-btn" id="themeBtn" aria-label="สลับโหมดมืดและสว่าง">โหมดมืด</button>
+    </div>
+  </div>
+</header>
 <div class="page">
 
 <header class="cover">
@@ -82,6 +207,7 @@
   <div class="meta">
     <span>คู่มือฉบับนี้: อธิบายทุกหน้าของเว็บ</span>
     <span>มีรูปภาพประกอบทุกส่วน</span>
+    <span>อัปเดตล่าสุด 16 ธันวาคม 2569</span>
     <span>ข้อมูลรุ่น v2569.1 · นำเข้า 19 พฤศจิกายน 2569</span>
     <span>เตรียมจากชุดข้อมูลทดสอบ (sample) ไม่ใช่สถิติจริง</span>
   </div>
@@ -108,16 +234,17 @@
     <li><a href="#s12">พจนานุกรมตัวชี้วัดและหน่วยงาน</a></li>
     <li><a href="#s13">โหมดนำเสนอ มือถือ และปุ่มลัด</a></li>
     <li><a href="#s14">ความหมายของค่าและสัญลักษณ์</a></li>
-    <li><a href="#s15">ปัญหาที่พบบ่อย</a></li>
-    <li><a href="#s16">ความเป็นส่วนตัวและข้อควรรู้</a></li>
-    <li><a href="#app">ภาคผนวก</a></li>
   </ol>
 </nav>
+<p class="no-results" id="noResults" hidden>ไม่พบหัวข้อที่ค้นหา — ลองใช้คำอื่น หรือกดเครื่องหมาย × เพื่อล้างคำค้นหา</p>
 
 <!-- 1 -->
 <section id="s1" class="section">
 <h2>1. เกี่ยวกับคู่มือนี้และภาพรวมระบบ</h2>
 <p>คู่มือนี้อธิบายการใช้งานเว็บแดชบอร์ดฝ่ายการพยาบาลทุกหน้า ตั้งแต่การเข้าสู่ระบบ การดูข้อมูล การกรอก การส่งออก ไปจนถึงการจัดการผู้ใช้</p>
+<div class="note info">
+  <strong>ฟังก์ชันของเว็บคู่มือนี้:</strong> ค้นหาหัวข้อจากช่องค้นหาด้านบน · กดที่ภาพเพื่อขยายดูขนาดเต็ม (เลื่อนภาพด้วยปุ่มลูกศร) · สลับโหมดมืด/สว่าง · ปรับขนาดตัวอักษร A− / A+ · กดเครื่องหมาย # ข้างหัวข้อเพื่อคัดลอกลิงก์ตรงไปยังหัวข้อนั้น · ปุ่ม ↑ กลับขึ้นด้านบน
+</div>
 <p>เว็บนี้มีหน้าหลัก 9 หน้า ดังนี้</p>
 <table>
   <thead><tr><th>หน้า</th><th>ใช้ทำอะไร</th><th>สิทธิ์ที่ใช้ได้</th></tr></thead>
@@ -229,9 +356,9 @@
 <p>แผง “แนวโน้มจำนวนผู้รับบริการ” มีปุ่มสลับ “กราฟ / ตาราง” ที่มุมขวาบน พร้อมตัวเลือกตัวชี้วัด หน่วยงาน และช่อง “เทียบปีก่อน” แตะจุด/เดือนบนกราฟเพื่อเปิดตารางข้อมูลของเดือนนั้น</p>
 <figure>
   <img src="images/data-table-modal.png" alt="ตารางข้อมูล modal" />
-  <figcaption>ตารางข้อมูล (modal) มี 3 แท็บ: ตารางต้นฉบับ · ข้อมูลตัวชี้วัด · ชีตต้นทาง พร้อมปุ่มคัดลอก CSV/ลิงก์ และ “เปิดในหน้าสำรวจข้อมูล”</figcaption>
+  <figcaption>ตารางข้อมูล (modal) มี 3 แท็บ: ตารางต้นฉบับ · ข้อมูลตัวชี้วัด · ชีตต้นทาง พร้อมตัวสลับหน่วยงาน/ชีตต้นทาง · ปุ่มคัดลอก CSV / คัดลอกลิงก์ตาราง · “เปิดในหน้าสำรวจข้อมูล”</figcaption>
 </figure>
-<p>แผง “ตารางต้นฉบับ” ไฮไลต์แถว (สีเหลือง) คอลัมน์ (สีเขียว) และช่องเป้าหมาย (สีเหลือง + กรอบเขียว) ของค่าที่กดมา ช่อง merged cell ที่ครอบคอลัมน์เป้าหมายก็ได้ไฮไลต์ด้วย</p>
+<p>กดจุด แท่ง ส่วนของกราฟ เซลล์ฮีตแมป หรือแถวตาราง เปิดตารางอ้างอิงของรายการนั้นทันที ระบบไฮไลต์แถว (สีเหลือง) คอลัมน์ (สีเขียว) และช่องเป้าหมาย (สีเหลือง + กรอบเขียว) ใน “ตารางต้นฉบับ” และ “ชีตต้นทาง” รวมถึงช่อง merged cell ที่ครอบคอลัมน์เป้าหมายด้วย</p>
 
 <h3>4.5 มุมมองเจาะลึก (Deep) และความเสี่ยง (Risk)</h3>
 <p>มุมมอง “เจาะลึก” เพิ่มแผงเปรียบเทียบปี 2568/2569 รายเดือน (Dumbbell) การเปลี่ยนแปลงวันนอน (Waterfall) องค์ประกอบวันนอน (stacked) ฮีตแมป และฤดูกาล</p>
@@ -293,6 +420,7 @@
   <li>กด “บันทึกและเผยแพร่” — ขึ้นแดชบอร์ดทันที ไม่มีขั้นอนุมัติ</li>
 </ol>
 <p>ถ้ามีคำเตือน (ค่าเปลี่ยนเกิน 50% หรือ 0 หลังเดือนก่อนมีค่า) ให้ตรวจก่อนแล้วกด “ยืนยันและบันทึก”</p>
+<p>ปุ่ม <b>“คัดลอกค่าเดือนก่อน”</b> เติมเฉพาะช่องที่ยังว่างจากงวดก่อนหน้าให้อัตโนมัติ · ตรวจค่าก่อนกดบันทึก · ปุ่ม <b>“ยกเลิกการแก้ไข”</b> ทิ้งค่าที่แก้ค้างไว้</p>
 
 <h3>6.2 แท็บ “ภาพรวมการกรอก”</h3>
 <figure>
@@ -354,13 +482,17 @@
 <p>เมนู “จัดเรียงแดชบอร์ด” ใช้สร้างหน้ากระดาษ (A4/A3/A5/Letter · แนวตั้ง/แนวนอน) ประกอบด้วยการ์ดตัวชี้วัด/กราฟ/ตาราง/ข้อความ แล้วพิมพ์หรือบันทึก PDF ได้</p>
 <figure>
   <img src="images/builder.png" alt="จัดเรียงแดชบอร์ด" />
-  <figcaption>หน้า “จัดเรียงแดชบอร์ด” — ด้านซ้ายเพิ่มองค์ประกอบ · ด้านขวาキャンバスกระดาษ · ปุ่มพิมพ์/แชร์/ซูม/จัดหน้า</figcaption>
+  <figcaption>หน้า “จัดเรียงแดชบอร์ด” — ด้านซ้ายเพิ่มองค์ประกอบ · ด้านขวาเป็นพื้นที่กระดาษ · ปุ่มพิมพ์/แชร์/ซูม/จัดหน้า</figcaption>
 </figure>
 <ul>
   <li><b>เพิ่มองค์ประกอบ</b> — เลือกประเภท (การ์ดตัวเลข · กราฟเส้น/พื้นที่/แท่ง/โดนัท/ฮีตแมป · มาตรวัดอัตรา · ตาราง · ข้อความ) · หน่วยงาน · ตัวชี้วัด · เดือนที่แสดง · ชื่อที่แสดง · สีเน้น · ตำแหน่ง/ขนาด (X/Y/W/H %)</li>
   <li><b>หน้ากระดาษ</b> — ขนาดกระดาษ · แนวกระดาษ · ระยะขอบ (แคบ 8 / ปกติ 14 / กว้าง 22 มม.) · สไตล์ (ทางการ · มินิมอล · เส้นคั่น · กรอบ · แถบเทา · ขาวดำประหยัดหมึก) · สีเน้น · หัวกระดาษ/ท้ายกระดาษ (ข้อความ · จัดวาง)</li>
   <li><b>หน้า</b> — หลายหน้า · เพิ่มหน้า · หน้าจากเทมเพลต · ลบหน้า · เลือกหน้าที่กำลังแก้</li>
-  <li><b>キャンバス</b> — ลากย้าย/ปรับขนาด · ลูกศรขยับ · Alt ปิดจัดแนว · ปุ่มจัดแนว (ชิดซ้าย/กลาง/ขวา/บน/ล่าง ฯลฯ) · ช่วยจัดแนวอัตโนมัติ · ซูม (−/+ · พอดีความกว้าง · 100%) · จัดหน้าให้พอดี</li>
+  <li><b>พื้นที่กระดาษ</b> — ลากย้าย/ปรับขนาด · ลูกศรขยับ 0.5% (Shift = 2%) · Alt ปิดจัดแนว · ปุ่มจัดแนว (ชิดซ้าย/กลาง/ขวา/บน/ล่าง ฯลฯ) · ช่วยจัดแนวอัตโนมัติ · ซูม (−/+ · พอดีความกว้าง · 100%) · จัดหน้าให้พอดี</li>
+  <li><b>คีย์ลัดแบบเอกสาร</b> — <span class="kbd">Ctrl/Cmd</span>+<span class="kbd">C</span> คัดลอก · <span class="kbd">X</span> ตัด · <span class="kbd">V</span> วาง (ข้ามหน้ากระดาษได้) · <span class="kbd">D</span> ทำสำเนา · <span class="kbd">Z</span> ย้อนกลับ · <span class="kbd">Shift</span>+<span class="kbd">Z</span> หรือ <span class="kbd">Y</span> ทำซ้ำ · <span class="kbd">Delete</span>/<span class="kbd">Backspace</span> ลบ · <span class="kbd">Esc</span> ยกเลิกการเลือก</li>
+  <li><b>ย้อนกลับ/ทำซ้ำ</b> — เก็บประวัติสูงสุด 50 ขั้น รวมการเพิ่ม/ลบ/ย้าย/ปรับขนาด และแก้คุณสมบัติหน้า (ขนาด/แนวกระดาษ/ระยะขอบ/สไตล์)</li>
+  <li><b>ยกเลิกการเลือก</b> — กด <span class="kbd">Esc</span> หรือคลิกพื้นที่ว่างนอกการ์ด คีย์ลัดจะไม่ทำงานขณะพิมพ์ในช่องข้อความหรือลากการ์ด</li>
+  <li><b>คลิกดูข้อมูลอ้างอิง</b> — กดส่วนต่าง ๆ บนการ์ด (จุด/แท่ง/ส่วนกราฟ/เซลล์/แถวตาราง) เพื่อเปิดตารางข้อมูลพร้อมไฮไลต์ในตารางต้นฉบับ โดยไม่รบกวนการลากย้ายหรือปรับขนาด</li>
   <li><b>บันทึก</b> — บันทึกอัตโนมัติในเบราว์เซอร์นี้ · ปุ่ม “คืนค่าเริ่มต้น” · ปุ่ม “คัดลอกลิงก์แชร์” / “ลิงก์สั่งพิมพ์” · “พิมพ์ / บันทึก PDF”</li>
   <li><b>โหมดลิงก์แชร์</b> — เมื่อเปิดจากลิงก์แชร์ จะขึ้นแบนเนอร์ “กำลังเปิดแดชบอร์ดจากลิงก์แชร์” · ยังไม่บันทึกทับข้อมูลในเครื่องจนกว่าจะกด “บันทึกทับข้อมูลในเครื่อง” · มีปุ่ม “กลับไปแดชบอร์ดของฉัน”</li>
 </ul>
@@ -460,19 +592,26 @@
   <li><b>โหมดนำเสนอ</b> — ปุ่ม “โหมดนำเสนอ” ที่แถบเครื่องมือแดชบอร์ด ซ่อนตัวกรองเพื่อแสดงบนจอใหญ่/โปรเจกเตอร์ · ปุ่มเปลี่ยนเป็น “ออกจากโหมดนำเสนอ” · กด <span class="kbd">Esc</span> เพื่อออก</li>
   <li><b>มือถือ/แท็บเล็ต</b> — หน้าจอปรับตามขนาด · ชิปหน่วยงานเลื่อนแนวนอนได้ · ปุ่มสูงอย่างน้อย 36 px · แดชบอร์ด/กรอกข้อมูล/รายงานไม่ล้นแนวนอน</li>
 </ul>
-<figure>
+<figure class="phone-shot">
   <img src="images/mobile-dashboard.png" alt="แดชบอร์ดบนมือถือ" />
-  <figcaption>แดชบอร์ดบนหน้าจอมือถือ (390 × 844) — แถบด้านบนและชิปหน่วยงานปรับตามขนาด</figcaption>
+  <figcaption>แดชบอร์ดบนหน้าจอมือถือ — แถบด้านบนและชิปหน่วยงานปรับตามขนาด</figcaption>
 </figure>
 <h3>ปุ่มลัด</h3>
 <table>
-  <thead><tr><th>ปุ่ม</th><th>作用</th></tr></thead>
+  <thead><tr><th>ปุ่ม</th><th>การทำงาน</th></tr></thead>
   <tbody>
-    <tr><td><span class="kbd">Esc</span></td><td>ปิดแผง/เมนู (ช่วงเวลา/ส่งออก) · ปิด modal · ออกจากโหมดนำเสนอ</td></tr>
+    <tr><td><span class="kbd">Esc</span></td><td>ปิดแผง/เมนู (ช่วงเวลา/ส่งออก) · ปิด modal · ออกจากโหมดนำเสนอ · ยกเลิกการเลือกการ์ดในหน้า “จัดเรียงแดชบอร์ด”</td></tr>
+    <tr><td><span class="kbd">Ctrl/Cmd</span>+<span class="kbd">C</span> / <span class="kbd">X</span> / <span class="kbd">V</span></td><td>คัดลอก / ตัด / วางการ์ดที่เลือกในหน้า “จัดเรียงแดชบอร์ด” (วางข้ามหน้ากระดาษได้)</td></tr>
+    <tr><td><span class="kbd">Ctrl/Cmd</span>+<span class="kbd">D</span></td><td>ทำสำเนาการ์ดที่เลือกทันที</td></tr>
+    <tr><td><span class="kbd">Ctrl/Cmd</span>+<span class="kbd">Z</span></td><td>ย้อนกลับการแก้ไขในหน้า “จัดเรียงแดชบอร์ด”</td></tr>
+    <tr><td><span class="kbd">Ctrl/Cmd</span>+<span class="kbd">Shift</span>+<span class="kbd">Z</span> หรือ <span class="kbd">Ctrl/Cmd</span>+<span class="kbd">Y</span></td><td>ทำซ้ำการแก้ไขที่ย้อนกลับไป</td></tr>
+    <tr><td>ลูกศร</td><td>ในหน้า “จัดเรียงแดชบอร์ด” ใช้ขยับการ์ดที่เลือก 0.5% (กด <span class="kbd">Shift</span> ค้าง = 2%)</td></tr>
+    <tr><td><span class="kbd">Delete</span> / <span class="kbd">Backspace</span></td><td>ลบการ์ดที่เลือกในหน้า “จัดเรียงแดชบอร์ด”</td></tr>
+    <tr><td><span class="kbd">Alt</span> (ค้าง)</td><td>ปิดการจัดแนวอัตโนมัติขณะลากการ์ด</td></tr>
     <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">R</span></td><td>ล้างแคชและโหลดหน้าใหม่ (ใช้เมื่อหน้าเว็บเก่า)</td></tr>
-    <tr><td>ลูกศร</td><td>ในหน้า “จัดเรียงแดชบอร์ด” ใช้ขยับการ์ดที่เลือก</td></tr>
   </tbody>
 </table>
+<p class="small">คีย์ลัดในหน้า “จัดเรียงแดชบอร์ด” ใช้ไม่ได้ขณะพิมพ์ในช่องข้อความหรือกำลังลาก/ปรับขนาดการ์ด</p>
 </section>
 
 <!-- 14 -->
@@ -497,81 +636,203 @@
 <p class="small">เกณฑ์ N ตั้งได้ที่หน้า “คุณภาพข้อมูล” (1–20) ค่าเริ่มต้นคือ 5 · ใช้กับหมวดคุณภาพและความปลอดภัยเท่านั้น</p>
 </section>
 
-<!-- 15 -->
-<section id="s15" class="section">
-<h2>15. ปัญหาที่พบบ่อย</h2>
-<table>
-  <thead><tr><th>อาการ</th><th>วิธีแก้</th></tr></thead>
-  <tbody>
-    <tr><td>“ต้องเข้าสู่ระบบ”</td><td>เซสชันหมดอายุ (12 ชั่วโมง) เข้าสู่ระบบใหม่</td></tr>
-    <tr><td>“ไม่มีสิทธิ์แก้ไขหน่วยงานนี้”</td><td>บัญชีไม่ได้รับมอบหมายหน่วยนั้น ให้ผู้รับผิดชอบข้อมูลเพิ่มหน่วยให้</td></tr>
-    <tr><td>“งวดนี้ถูกล็อก”</td><td>ติดต่อผู้รับผิดชอบข้อมูลเพื่อปลดล็อก</td></tr>
-    <tr><td>บันทึกแล้วตัวเลขไม่ขึ้น</td><td>ตรวจว่าเลือกงวด/หน่วยถูก และกดบันทึกสำเร็จ (มีข้อความยืนยัน) · ตรวจ “ความครบ”</td></tr>
-    <tr><td>หน้าเว็บเก่า</td><td>กด <span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">R</span> เพื่อล้างแคช</td></tr>
-    <tr><td>กรอกไม่ได้ (โหมดอ่านอย่างเดียว)</td><td>แถบด้านบนแสดง “ไฟล์สำรอง” — กด “กลับไปข้อมูลสด” · หรือเซิร์ฟเวอร์ไม่พร้อม</td></tr>
-    <tr><td>ค่าที่กรอกค้างอยู่ในเบราว์เซอร์</td><td>ขึ้น “พบร่างที่ยังไม่ได้บันทึก” กด “ล้างร่าง” เพื่อยกเลิก หรือบันทึกให้เสร็จ</td></tr>
-    <tr><td>รายการรอส่ง (ออฟไลน์)</td><td>กด “ลองส่งอีกครั้ง” เมื่อเน็ตกลับมา · อย่าล้างข้อมูลเบราว์เซอร์ก่อนรายการหมด</td></tr>
-    <tr><td>ตัวเลขในกราฟ/รายงานต่างจากที่กรอก</td><td>อาจเป็นค่าที่ถูกปกปิด (&lt;N) หรือค่าที่ยังไม่ยืนยัน · ตรวจหน้า “คุณภาพข้อมูล”</td></tr>
-  </tbody>
-</table>
-</section>
-
-<!-- 16 -->
-<section id="s16" class="section">
-<h2>16. ความเป็นส่วนตัวและข้อควรรู้</h2>
-<ul>
-  <li>ระบบเก็บเฉพาะยอดรวมระดับเดือน × หน่วยงาน × ตัวชี้วัด ไม่มีการบันทึกชื่อ เลขบัตร หรือข้อมูลระบุตัวผู้ป่วย</li>
-  <li>ข้อมูลรุ่นปัจจุบัน: v2569.1 · นำเข้า 19 พฤศจิกายน 2569 · ไฟล์ต้นทาง “สถิติรายงานประจำเดือนฝ่ายการพยาบาลปี2569.xlsx”</li>
-  <li>ช่วงข้อมูล: มกราคม – ตุลาคม 2569 (10 เดือน) · ข้อมูลย้อนหลังตั้งแต่ปี 2562 (ภาพรวมโรงพยาบาล)</li>
-  <li>ฐานปี: ปีปฏิทิน (Q1 = ม.ค.–มี.ค.)</li>
-  <li>ไฟล์ฐานข้อมูลจริงไม่ถูก commit ขึ้น Git · สำรองด้วย <code>pnpm run backup</code> · กู้คืนด้วย <code>pnpm run restore</code></li>
-  <li>การอัปเดตข้อมูลรายเดือนใช้ <code>pnpm run publish</code> (extract → import → ตรวจจำนวนแถว) ไม่ต้องรีสตาร์ต API</li>
-</ul>
-</section>
-
-<!-- Appendix -->
-<section id="app" class="section">
-<h2>ภาคผนวก</h2>
-
-<h3>A. บัญชีนำร่องสำหรับทดสอบ (เครื่องพัฒนาเท่านั้น)</h3>
-<table>
-  <thead><tr><th>บัญชี</th><th>สิทธิ์</th><th>รหัสผ่านเริ่มต้น</th></tr></thead>
-  <tbody>
-    <tr><td>pilot-nurse</td><td>พยาบาลวิชาชีพ</td><td>nurse-pilot-2569</td></tr>
-    <tr><td>pilot-exec</td><td>ผู้บริหาร</td><td>exec-pilot-2569</td></tr>
-    <tr><td>pilot-data</td><td>ผู้รับผิดชอบข้อมูล</td><td>data-pilot-2569</td></tr>
-  </tbody>
-</table>
-<p class="small">ตั้งรหัสจริงก่อนใช้งานจริงด้วยตัวแปร <code>NURSING_PASSWORDS</code> · ยังไม่มี SSO ของโรงพยาบาล</p>
-
-<h3>B. ตัวแปร URL ที่แชร์ได้</h3>
-<table>
-  <thead><tr><th>ตัวแปร</th><th>หน้า</th><th>ความหมาย</th></tr></thead>
-  <tbody>
-    <tr><td>page</td><td>ทุกหน้า</td><td>dashboard · report · entry · records · builder · explorer · quality · users · dictionary</td></tr>
-    <tr><td>view</td><td>dashboard</td><td>all · exec · ops · deep · risk</td></tr>
-    <tr><td>from, to</td><td>dashboard · records · explorer</td><td>ช่วงเวลา YYYY-MM</td></tr>
-    <tr><td>unit</td><td>dashboard · records · entry</td><td>รหัสหน่วยงาน (เช่น ER, W5) หรือ all</td></tr>
-    <tr><td>units</td><td>dashboard</td><td>รายการหน่วยงานคั่นด้วย comma</td></tr>
-    <tr><td>metric</td><td>dashboard · records · explorer</td><td>รหัสตัวชี้วัด (เช่น service_person, ward_bed_days)</td></tr>
-    <tr><td>category</td><td>dashboard</td><td>หมวด (all · quality · …)</td></tr>
-    <tr><td>compare</td><td>dashboard</td><td>1 = เทียบปีก่อน</td></tr>
-    <tr><td>origin, status, offset</td><td>records</td><td>แหล่งข้อมูล · สถานะ · หน้ารายการ</td></tr>
-    <tr><td>group</td><td>explorer</td><td>month · quarter · year · unit</td></tr>
-    <tr><td>period</td><td>entry · records</td><td>งวด YYYY-MM</td></tr>
-  </tbody>
-</table>
-
-<h3>C. ไฟล์และเอกสารที่เกี่ยวข้อง</h3>
-<ul>
-  <li><code>docs/user-guide-th.md</code> — คู่มือผู้ใช้แบบสั้น (พยาบาล/ผู้บริหาร/ผู้ดูแลข้อมูล)</li>
-  <li><code>docs/data-entry-ops.md</code> — วิธีใช้งานหน้ากรอกข้อมูล สิทธิ์ ล็อกงวด สำรองข้อมูล</li>
-  <li><code>docs/data-confirmation-2569.md</code> — หนังสือขอตรวจสอบ/ยืนยันค่าที่ขัดแย้ง</li>
-  <li><code>README.md</code> — ติดตั้ง รัน ทดสอบ และตัวแปรสภาพแวดล้อม</li>
-</ul>
-<p class="small">คู่มือฉบับนี้สร้างจากหน้าจอจริงของระบบ (ชุดข้อมูลทดสอบ) รุ่น v2569.1 — หาก UI เปลี่ยน ภาพและข้อความอาจต้องปรับ</p>
-</section>
-
 </div>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="ดูภาพขนาดเต็ม" aria-hidden="true">
+  <button type="button" class="lightbox-close" id="lightboxClose" aria-label="ปิด">×</button>
+  <button type="button" class="lightbox-btn prev" id="lightboxPrev" aria-label="ภาพก่อนหน้า">‹</button>
+  <button type="button" class="lightbox-btn next" id="lightboxNext" aria-label="ภาพถัดไป">›</button>
+  <img id="lightboxImg" alt="" />
+  <p class="lightbox-cap" id="lightboxCap"></p>
+  <p class="lightbox-count" id="lightboxCount"></p>
+</div>
+<button type="button" class="back-top" id="backTop" aria-label="กลับขึ้นด้านบน">↑</button>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  var doc = document.documentElement;
+  function $(id) { return document.getElementById(id); }
+
+  var themeBtn = $('themeBtn');
+  function setTheme(theme) {
+    doc.setAttribute('data-theme', theme);
+    themeBtn.textContent = theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด';
+  }
+  var initialTheme = doc.getAttribute('data-theme');
+  setTheme(initialTheme === 'dark' ? 'dark' : 'light');
+  themeBtn.addEventListener('click', function () {
+    var next = doc.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    try { localStorage.setItem('guide-theme', next); } catch (e) {}
+  });
+
+  var sizes = [14, 16, 18, 20];
+  var fs = 16;
+  try {
+    var savedFs = parseInt(localStorage.getItem('guide-fs') || '', 10);
+    if (sizes.indexOf(savedFs) >= 0) fs = savedFs;
+  } catch (e) {}
+  function applyFs() {
+    doc.style.setProperty('--doc-size', fs + 'px');
+    $('fontDown').disabled = fs <= sizes[0];
+    $('fontUp').disabled = fs >= sizes[sizes.length - 1];
+    try { localStorage.setItem('guide-fs', String(fs)); } catch (e) {}
+  }
+  $('fontDown').addEventListener('click', function () { var i = sizes.indexOf(fs); if (i > 0) { fs = sizes[i - 1]; applyFs(); } });
+  $('fontUp').addEventListener('click', function () { var i = sizes.indexOf(fs); if (i < sizes.length - 1) { fs = sizes[i + 1]; applyFs(); } });
+  applyFs();
+
+  Array.prototype.forEach.call(document.querySelectorAll('.section table'), function (t) {
+    if (t.parentElement && t.parentElement.classList.contains('table-scroll')) return;
+    var wrap = document.createElement('div');
+    wrap.className = 'table-scroll';
+    t.parentNode.insertBefore(wrap, t);
+    wrap.appendChild(t);
+  });
+
+  var toastTimer;
+  function toast(msg) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 1600);
+  }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    return Promise.resolve();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('section[id]'), function (sec) {
+    var h2 = sec.querySelector('h2');
+    if (!h2) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'anchor-btn';
+    btn.textContent = '#';
+    btn.title = 'คัดลอกลิงก์หัวข้อ';
+    btn.setAttribute('aria-label', 'คัดลอกลิงก์หัวข้อ ' + h2.textContent);
+    btn.addEventListener('click', function () {
+      var url = location.href.split('#')[0] + '#' + sec.id;
+      copyText(url).then(function () { toast('คัดลอกลิงก์หัวข้อแล้ว'); });
+    });
+    h2.appendChild(btn);
+  });
+
+  var imgs = Array.prototype.slice.call(document.querySelectorAll('figure img'));
+  var lb = $('lightbox'), lbImg = $('lightboxImg'), lbCap = $('lightboxCap'), lbCount = $('lightboxCount');
+  var current = 0;
+  function showLb(i) {
+    current = (i + imgs.length) % imgs.length;
+    var img = imgs[current];
+    lbImg.src = img.currentSrc || img.src;
+    lbImg.alt = img.alt || '';
+    var fig = img.closest('figure');
+    var cap = fig ? fig.querySelector('figcaption') : null;
+    lbCap.textContent = cap ? cap.textContent : (img.alt || '');
+    lbCount.textContent = (current + 1) + ' / ' + imgs.length;
+  }
+  function openLightbox(i) {
+    showLb(i);
+    lb.classList.add('open');
+    lb.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    $('lightboxClose').focus();
+  }
+  function closeLightbox() {
+    lb.classList.remove('open');
+    lb.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+  }
+  imgs.forEach(function (img, i) {
+    img.loading = i === 0 ? 'eager' : 'lazy';
+    img.decoding = 'async';
+    img.tabIndex = 0;
+    img.setAttribute('role', 'button');
+    img.setAttribute('aria-label', 'ขยายภาพ: ' + (img.alt || ''));
+    img.addEventListener('click', function () { openLightbox(i); });
+    img.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLightbox(i); }
+    });
+  });
+  $('lightboxClose').addEventListener('click', closeLightbox);
+  $('lightboxPrev').addEventListener('click', function () { showLb(current - 1); });
+  $('lightboxNext').addEventListener('click', function () { showLb(current + 1); });
+  lb.addEventListener('click', function (e) { if (e.target === lb) closeLightbox(); });
+  document.addEventListener('keydown', function (e) {
+    if (!lb.classList.contains('open')) return;
+    if (e.key === 'Escape') closeLightbox();
+    else if (e.key === 'ArrowLeft') showLb(current - 1);
+    else if (e.key === 'ArrowRight') showLb(current + 1);
+  });
+
+  var search = $('guideSearch'), clearBtn = $('searchClear'), status = $('searchStatus'), noResults = $('noResults');
+  var sections = Array.prototype.slice.call(document.querySelectorAll('section[id]'));
+  var tocLinks = Array.prototype.slice.call(document.querySelectorAll('.toc a[href^="#"]'));
+  function norm(s) { return s.toLowerCase().replace(/\s+/g, ' '); }
+  function applySearch() {
+    var q = norm(search.value.trim());
+    clearBtn.classList.toggle('show', search.value.length > 0);
+    var found = 0;
+    sections.forEach(function (sec) {
+      var match = !q || norm(sec.textContent).indexOf(q) >= 0;
+      sec.hidden = !match;
+      if (match) found++;
+    });
+    tocLinks.forEach(function (a) {
+      var target = document.getElementById(a.getAttribute('href').slice(1));
+      a.parentElement.hidden = !!(target && target.hidden);
+    });
+    status.textContent = q ? (found ? 'พบ ' + found + ' หัวข้อ' : 'ไม่พบหัวข้อ') : '';
+    noResults.hidden = !(q && found === 0);
+    onScroll();
+  }
+  search.addEventListener('input', applySearch);
+  clearBtn.addEventListener('click', function () { search.value = ''; applySearch(); search.focus(); });
+  search.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      var first = sections.filter(function (s) { return !s.hidden; })[0];
+      if (first) first.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (e.key === 'Escape') {
+      search.value = '';
+      applySearch();
+      search.blur();
+    }
+  });
+
+  var progress = $('progress'), backTop = $('backTop');
+  var ticking = false;
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function () {
+      ticking = false;
+      var y = window.scrollY || doc.scrollTop;
+      var max = doc.scrollHeight - window.innerHeight;
+      progress.style.width = (max > 0 ? Math.min(100, (y / max) * 100) : 0) + '%';
+      backTop.classList.toggle('show', y > 500);
+      var activeId = '';
+      sections.forEach(function (sec) {
+        if (!sec.hidden && sec.getBoundingClientRect().top <= 140) activeId = sec.id;
+      });
+      tocLinks.forEach(function (a) {
+        a.classList.toggle('active', a.getAttribute('href') === '#' + activeId);
+      });
+    });
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  backTop.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  applySearch();
+})();
+</script>
 </body>
 </html>

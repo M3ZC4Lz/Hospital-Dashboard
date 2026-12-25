@@ -1,12 +1,12 @@
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-export type PilotUser = 'pilot-nurse' | 'pilot-exec' | 'pilot-data';
+export type PilotUser = 'nurse1' | 'nurse2' | 'nurse3';
 
 const DEV_PASSWORDS: Record<PilotUser, string> = {
-  'pilot-nurse': 'nurse-pilot-2569',
-  'pilot-exec': 'exec-pilot-2569',
-  'pilot-data': 'data-pilot-2569',
+  'nurse1': '123456',
+  'nurse2': '123456',
+  'nurse3': '123456',
 };
 
 function envPassword(user: PilotUser): string | undefined {
@@ -22,7 +22,7 @@ export function passwordFor(user: PilotUser): string {
   return envPassword(user) ?? DEV_PASSWORDS[user];
 }
 
-export async function login(page: Page, user: PilotUser = 'pilot-nurse'): Promise<void> {
+export async function login(page: Page, user: PilotUser = 'nurse1'): Promise<void> {
   await page.goto('/');
   await page.getByLabel('ชื่อผู้ใช้').fill(user);
   await page.getByLabel('รหัสผ่าน').fill(passwordFor(user));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RATE_DEFS, computeRate, occupancyRows, priorityOf, rateVisible, sortRateRows, unconfirmedBenchmarks } from './rates';
+import { BEDS, RATE_DEFS, computeRate, occupancyRows, priorityOf, rateVisible, sortRateRows, targetFor, unconfirmedBenchmarks } from './rates';
 import { IS_SAMPLE_DATA } from './model';
 import type { CellReader, RateDef } from './rates';
 
@@ -238,7 +238,7 @@ describe('สิทธิ์และอัตราครองเตียง'
     expect(rateVisible('nurse', csection)).toBe(true);
   });
 
-  it('คำนวณอัตราครองเตียงจากจำนวนเตียงใน benchmarks.json', () => {
+  it('จำนวนเตียงที่ยังไม่ยืนยันต้องไม่ถูกนำมาคำนวณอัตราครองเตียง', () => {
     const read = reader({
       'W5|ward_bed_days|2026-01': 300,
       'ICU|icu_bed_days|2026-01': 20,
@@ -246,17 +246,58 @@ describe('สิทธิ์และอัตราครองเตียง'
     const rows = occupancyRows(['2026-01'], read);
     const w5 = rows.find((r) => r.unit === 'W5')!;
     expect(w5.bedDays).toBe(300);
-    expect(w5.beds).toBeGreaterThan(0);
-    expect(w5.value).toBeCloseTo((300 / (w5.beds! * 31)) * 100, 4);
+    if (IS_SAMPLE_DATA) {
+      expect(w5.beds).toBeGreaterThan(0);
+      expect(w5.value).toBeCloseTo((300 / (w5.beds! * 31)) * 100, 4);
+    } else {
+      expect(w5.beds).toBeNull();
+      expect(w5.value).toBeNull();
+    }
     expect(rows.find((r) => r.unit === 'W6')?.value).toBeNull();
   });
 
-  it('แจ้งค่าอ้างอิงที่ยังไม่ยืนยันจากฝ่ายการพยาบาล', () => {
+  it('สูตรอัตราครองเตียงยังคำนวณถูกเมื่อใช้จำนวนเตียง (โหมดทดสอบ/ยืนยันแล้ว)', () => {
+    const read = reader({
+      'W5|ward_bed_days|2026-01': 300,
+      'ICU|icu_bed_days|2026-01': 20,
+    });
+    const rows = occupancyRows(['2026-01'], read, false, { W5: 28 });
+    const w5 = rows.find((r) => r.unit === 'W5')!;
+    expect(w5.bedDays).toBe(300);
+    expect(w5.beds).toBe(28);
+    expect(w5.value).toBeCloseTo((300 / (28 * 31)) * 100, 4);
+    expect(rows.find((r) => r.unit === 'W6')?.value).toBeNull();
+  });
+
+  it('เกณฑ์เป้าหมายที่ยังไม่ยืนยันต้องไม่ตัดสินผ่าน/ไม่ผ่าน', () => {
+    const vap = RATE_DEFS.find((d) => d.id === 'icu_vap')!;
+    const read = reader({
+      'ICU|icu_vap|2026-01': 4,
+      'ICU|icu_vent_days|2026-01': 100,
+    });
+    const r = computeRate(vap, ['2026-01'], read);
+    if (IS_SAMPLE_DATA) {
+      expect(r.target).toBeGreaterThan(0);
+      expect(r.targetPending).toBe(false);
+    } else {
+      // โหมดจริงยังไม่มีการกำหนดเกณฑ์เป้าหมาย
+      expect(r.target).toBeNull();
+      expect(r.targetPending).toBe(false);
+      expect(r.passes).toBeNull();
+    }
+  });
+
+  it('โหมดใช้งานจริงไม่มีจำนวนเตียงหรือเกณฑ์เป้าหมายตัวอย่างปะปน', () => {
     const status = unconfirmedBenchmarks();
     if (!IS_SAMPLE_DATA) {
-      expect(status.beds).toContain('W5');
-      expect(status.targets).toContain('icu_vap');
-      expect(status.fromSample).toBe(true);
+      expect(BEDS).toEqual({});
+      expect(targetFor('icu_vap')).toBeNull();
+      expect(status.beds).toEqual([]);
+      expect(status.targets).toEqual([]);
+      expect(status.fromSample).toBe(false);
+    } else {
+      expect(BEDS.W5).toBeGreaterThan(0);
+      expect(targetFor('icu_vap')).toBeGreaterThan(0);
     }
   });
 });

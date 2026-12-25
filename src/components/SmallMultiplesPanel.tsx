@@ -84,6 +84,9 @@ export function SmallMultiplesPanel({
     return { unit, points };
   });
 
+  // ซ่อนการ์ดเมื่อทุกหน่วยงานไม่มีข้อมูลในช่วงเวลาที่เลือก
+  if (!rows.some((r) => r.points.some((p) => p.value !== null))) return null;
+
   const max = niceCeil(
     Math.max(1, ...rows.flatMap((r) => r.points.map((p) => p.plot ?? 0))),
   );

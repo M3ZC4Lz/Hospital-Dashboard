@@ -25,9 +25,10 @@ export function periodWindow(today = new Date()) {
 }
 
 export function canEditPeriod({ role, period, today = new Date() }) {
+  // ผู้รับผิดชอบข้อมูลเปิดงวดปีใหม่/ปีถัดไปได้เอง ส่วนบทบาทอื่นยังจำกัดช่วงเวลา
+  if (role === 'data') return { ok: true };
   const { current, previous } = periodWindow(today);
   if (period > current) return { ok: false, reason: 'future' };
-  if (role === 'data') return { ok: true };
   if (role !== 'nurse') return { ok: false, reason: 'role' };
   if (period === current || period === previous) return { ok: true };
   return { ok: false, reason: 'backdate' };

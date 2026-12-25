@@ -140,11 +140,12 @@ export function WidgetBody({
   if (widget.kind === 'bar') {
     const items = unitsWithMetric(metric.id)
       .filter((id) => DATA.units.some((u) => u.id === id))
-      .map((id) => {
+      .flatMap((id) => {
+        const value = valueOf(id, metric.id, widget.to);
+        if (value === null) return [];
         const u = DATA.units.find((x) => x.id === id)!;
-        return { id, label: u.short, value: valueOf(id, metric.id, widget.to) ?? 0 };
-      })
-      .filter((d) => d.value > 0);
+        return [{ id, label: u.short, value }];
+      });
     return (
       <>
         <p className="mini-period">{periodLabel(widget.to)} · {metric.name}</p>
@@ -285,8 +286,11 @@ export function WidgetBody({
     const opd1 = num('OPD1', 'service_person');
     const opd1Admit = num('OPD1', 'opd1_admit_specialty');
     const icu = num('ICU', 'icu_bed_days');
-    const ward = ['W5', 'W6', 'NS', 'W4'].reduce((a, u) => a + (num(u, 'ward_bed_days') ?? 0), 0);
-    const bedTotal = icu === null ? ward || null : icu + ward;
+    const wardValues = ['W5', 'W6', 'NS', 'W4']
+      .map((u) => num(u, 'ward_bed_days'))
+      .filter((v): v is number => v !== null);
+    const ward = wardValues.length ? wardValues.reduce((a, b) => a + b, 0) : null;
+    const bedTotal = icu === null ? ward : ward === null ? icu : icu + ward;
     return (
       <>
         <GaugeChart
@@ -411,13 +415,17 @@ export function WidgetBody({
     const p = widget.to;
     const uids = widget.unitIds?.length ? widget.unitIds : [widget.unitId];
     const items = uids
-      .map((uid, i) => ({
-        id: uid,
-        label: DATA.units.find((u) => u.id === uid)?.short ?? uid,
-        value: valueOf(uid, metric.id, p) ?? 0,
-        color: widget.accent && i === 0 ? widget.accent : GRAY_SERIES[i % GRAY_SERIES.length],
-      }))
-      .filter((d) => d.value > 0);
+      .map((uid, i) => {
+        const value = valueOf(uid, metric.id, p);
+        if (value === null || value <= 0) return null;
+        return {
+          id: uid,
+          label: DATA.units.find((u) => u.id === uid)?.short ?? uid,
+          value,
+          color: widget.accent && i === 0 ? widget.accent : GRAY_SERIES[i % GRAY_SERIES.length],
+        };
+      })
+      .filter((d): d is NonNullable<typeof d> => d !== null);
     return (
       <>
         <p className="mini-period">{periodLabel(p)} · {metric.name}</p>

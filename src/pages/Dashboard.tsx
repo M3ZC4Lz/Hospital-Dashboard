@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { TrendSeries } from '../components/Charts';
 import { DataTableModal } from '../components/DataTableModal';
@@ -44,7 +44,6 @@ import { AlertPanel } from '../components/AlertPanel';
 import { AdmissionPanel, BedCompositionPanel, GaugePanel, HeatmapPanel } from '../components/WardCompareBedPanels';
 import { OpdPanel } from '../components/OpdPanel';
 import { IpdPanel } from '../components/IpdPanel';
-import { BenchmarkNotice } from '../components/BenchmarkNotice';
 import { YoyPanel } from '../components/YoyPanel';
 import { KpiPanel } from '../components/KpiPanel';
 import { DEPT_UNITS, EVENT_DEFS, deltaFor, readDashboardView } from '../lib/dashboardView';
@@ -64,23 +63,23 @@ interface Props {
 
 type Tone = 'blue' | 'cyan' | 'green' | 'orange' | 'violet' | 'red';
 
-type ViewId = 'all' | 'exec' | 'ops' | 'deep' | 'risk';
+type ViewId = 'exec' | 'deep' | 'risk';
 
 const VIEWS: { id: ViewId; label: string }[] = [
-  { id: 'all', label: 'ทั้งหมด' },
-  { id: 'exec', label: 'ผู้บริหาร' },
-  { id: 'ops', label: 'ปฏิบัติการ' },
+  { id: 'exec', label: 'ภาพรวม' },
   { id: 'deep', label: 'เจาะลึก' },
-  { id: 'risk', label: 'ความเสี่ยง' },
+  { id: 'risk', label: 'คุณภาพและความเสี่ยง' },
 ];
 
 function readView(): ViewId {
   const v = new URLSearchParams(window.location.search).get('view');
-  return VIEWS.some((x) => x.id === v) ? (v as ViewId) : 'all';
+  // ลิงก์เดิมที่ใช้ view=ops หรือ view=all ยังเปิดได้ โดยแสดงเป็นมุมมองเจาะลึก
+  if (v === 'ops' || v === 'all') return 'deep';
+  return VIEWS.some((x) => x.id === v) ? (v as ViewId) : 'exec';
 }
 
 function Part({ views, view, children }: { views: ViewId[]; view: ViewId; children: ReactNode }) {
-  const shown = view === 'all' || views.includes(view);
+  const shown = views.includes(view);
   return <div className={`dash-part${shown ? '' : ' is-hidden'}`}>{children}</div>;
 }
 
@@ -113,7 +112,11 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
   const [compare, setCompare] = useState(initialView.compare);
   const [rangeOpen, setRangeOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [draftFrom, setDraftFrom] = useState(initialView.from);
+  const [draftTo, setDraftTo] = useState(initialView.to);
   const rangeRef = useRef<HTMLDivElement>(null);
+  const rangeBtnRef = useRef<HTMLButtonElement>(null);
+  const prevRangeOpen = useRef(rangeOpen);
   const menuRef = useRef<HTMLDivElement>(null);
   const { registry } = useConflictRegistry();
 
@@ -139,6 +142,11 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
   }, [rangeOpen, menuOpen]);
 
   useEffect(() => {
+    if (prevRangeOpen.current && !rangeOpen) rangeBtnRef.current?.focus();
+    prevRangeOpen.current = rangeOpen;
+  }, [rangeOpen]);
+
+  useEffect(() => {
     const url = new URL(window.location.href);
     url.searchParams.set('from', from);
     url.searchParams.set('to', to);
@@ -148,23 +156,28 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
     url.searchParams.set('compare', compare ? '1' : '0');
     if (unitFilter.length) url.searchParams.set('units', unitFilter.join(','));
     else url.searchParams.delete('units');
-    if (view !== 'all') url.searchParams.set('view', view);
-    else url.searchParams.delete('view');
+    url.searchParams.set('view', view);
     window.history.replaceState(null, '', url);
   }, [from, to, metricId, unitId, category, unitFilter, compare, view]);
 
   const periods = useMemo(() => periodRange(from, to), [from, to]);
   const last = periods[periods.length - 1];
-  const openRef = (panel: string, key: string, query: DataQuery) => {
+  const openRef = useCallback((panel: string, key: string, query: DataQuery) => {
     setDashHighlight({ panel, key });
     setDataQuery(query);
-  };
-  const openTable = (unitId: string, metricId: string, period = last, panel = 'gauge', key = metricId) => () =>
-    openRef(panel, key, { unitId, metricId, period });
+  }, []);
+  const openTable = useCallback(
+    (unitId: string, metricId: string, period = last, panel = 'gauge', key = metricId) => () =>
+      openRef(panel, key, { unitId, metricId, period }),
+    [last, openRef],
+  );
   const metric = METRIC_MAP.get(metricId) ?? DATA.metrics[0];
   const unit = DATA.units.find((u) => u.id === unitId) ?? DATA.units[0];
   const roleLabel = ROLES.find((r) => r.id === role)?.label ?? role;
-  const related = relatedUnresolved(registry, [metric.id], unitId === 'HOSP' ? undefined : [unitId]);
+  const related = useMemo(
+    () => relatedUnresolved(registry, [metric.id], unitId === 'HOSP' ? undefined : [unitId]),
+    [registry, metric.id, unitId],
+  );
 
   const unitMetricOptions = useMemo(() => metricsForUnit(unitId, role), [unitId, role]);
   const visibleUnitMetricOptions =
@@ -179,6 +192,39 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
 
+  // คำนวณค่าที่แสดงผลครั้งเดียวต่อช่วงเวลา/หน่วยงาน/สิทธิ์ แล้วใช้ซ้ำทุก render
+  const {
+    erLast,
+    erAdmitLast,
+    bedDays,
+    revisitRate,
+    erRateLast,
+    selectedUnitId,
+    selectedUnit,
+    kpiTiles,
+    deptItems,
+    opd1,
+    opd2Last,
+    opd1Admit,
+    opdClinics,
+    bedShare,
+    ipdAlos,
+    wardCompare,
+    bedStackDefs,
+    bedStackSeries,
+    allBedItems,
+    heatRows,
+    gaugeItems,
+    firstMissingIcuMetric,
+    wardRows,
+    qualityShown,
+    qualityHidden,
+    errAdmissions,
+    zeroDischarge,
+    satLast,
+    alertCount,
+    alerts,
+  } = useMemo(() => {
   const sum = (units: string[], mid: string) => sumCells(units, mid, periods);
   const latest = (u: string, mid: string) => valueOf(u, mid, last);
 
@@ -299,7 +345,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       unitId: 'ER',
       note: latestNote,
     },
-    ...(canViewMetric(role, METRIC_MAP.get('revisit_24h')!)
+    ...(METRIC_MAP.get('revisit_24h') && canViewMetric(role, METRIC_MAP.get('revisit_24h')!)
       ? [
           {
             id: 'revisit',
@@ -370,20 +416,22 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
     : [];
   const kpiTiles = selectedUnitId ? unitTiles : tiles;
 
-  const deptItems = DEPT_UNITS.map((d) => ({
-    id: d.unit,
-    label: d.label,
-    value: cell(d.unit, d.metric, last)?.[3] ?? 0,
-  })).filter((d) => d.value > 0);
+  const deptItems = DEPT_UNITS.flatMap((d) => {
+    const value = cell(d.unit, d.metric, last)?.[3] ?? null;
+    return value === null || value <= 0 ? [] : [{ id: d.unit, label: d.label, value }];
+  });
 
   const opd1 = latest('OPD1', 'service_person');
   const opd2Last = latest('OPD2', 'service_person');
   const opd1Admit = latest('OPD1', 'opd1_admit_specialty');
   const opdClinics = [
-    { id: 'opd2_gi', label: 'อายุรกรรมทางเดินอาหาร', value: latest('OPD2', 'opd2_gi') ?? 0 },
-    { id: 'opd2_pediatric', label: 'กุมารเวชกรรม', value: latest('OPD2', 'opd2_pediatric') ?? 0 },
-    { id: 'opd2_surgery', label: 'ศัลยกรรม', value: latest('OPD2', 'opd2_surgery') ?? 0 },
-  ];
+    { id: 'opd2_gi', label: 'อายุรกรรมทางเดินอาหาร', metric: 'opd2_gi' },
+    { id: 'opd2_pediatric', label: 'กุมารเวชกรรม', metric: 'opd2_pediatric' },
+    { id: 'opd2_surgery', label: 'ศัลยกรรม', metric: 'opd2_surgery' },
+  ].flatMap((c) => {
+    const value = latest('OPD2', c.metric);
+    return value === null ? [] : [{ id: c.id, label: c.label, value }];
+  });
 
   const bedShare = [
     { id: 'W5', label: 'W.5', value: sum(['W5'], 'ward_bed_days').total, color: '#0f766e' },
@@ -520,24 +568,32 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
   const qualityValues = EVENT_DEFS.flatMap((e) =>
     periods.map((p) => cell(e.unit, e.metric, p)?.[3]).filter((v): v is number => v !== null && v !== undefined),
   );
-  const qualityMetric = METRIC_MAP.get('icu_ir')!;
-  const qualityShown = aggregateDisplay(qualityMetric, qualityValues, threshold);
-  const qualityHidden = !canViewMetric(role, qualityMetric);
+  const qualityMetric = METRIC_MAP.get('icu_ir');
+  const qualityShown = qualityMetric
+    ? aggregateDisplay(qualityMetric, qualityValues, threshold)
+    : { text: '—', suppressed: false };
+  const qualityHidden = !qualityMetric || !canViewMetric(role, qualityMetric);
 
   const errAdmissions = [
-    { id: 'obgyn', label: 'สูติ-นรีเวช', value: latest('ER', 'er_obgyn') ?? 0 },
-    { id: 'surgery', label: 'ศัลยกรรม', value: latest('ER', 'er_surgery') ?? 0 },
-    { id: 'medicine', label: 'อายุรกรรม', value: latest('ER', 'er_medicine') ?? 0 },
-    { id: 'pediatric', label: 'กุมารเวชกรรม', value: latest('ER', 'er_pediatric') ?? 0 },
-    { id: 'accident', label: 'อุบัติเหตุ', value: latest('ER', 'er_accident') ?? 0 },
-  ].filter((d) => d.value > 0);
+    { id: 'obgyn', label: 'สูติ-นรีเวช', metric: 'er_obgyn' },
+    { id: 'surgery', label: 'ศัลยกรรม', metric: 'er_surgery' },
+    { id: 'medicine', label: 'อายุรกรรม', metric: 'er_medicine' },
+    { id: 'pediatric', label: 'กุมารเวชกรรม', metric: 'er_pediatric' },
+    { id: 'accident', label: 'อุบัติเหตุ', metric: 'er_accident' },
+  ].flatMap((d) => {
+    const value = latest('ER', d.metric);
+    return value === null || value <= 0 ? [] : [{ id: d.id, label: d.label, value }];
+  });
 
   const unresolvedHigh = blockingUnresolved(registry, 'high').length;
   const w4Check = QUALITY.checks.find((c) => c.id === 'ward4-conflict');
   const w4Item = w4Check?.items[0];
   const icuJul = valueOf('ICU', 'ward_bed_days', '2026-07');
   const zeroDischarge = (unitId2: string) =>
-    periods.filter((p) => valueOf(unitId2, 'discharge', p) === 0 && (valueOf(unitId2, 'new_admit', p) ?? 0) > 0).length;
+    periods.filter((p) => {
+      const admits = valueOf(unitId2, 'new_admit', p);
+      return valueOf(unitId2, 'discharge', p) === 0 && admits !== null && admits > 0;
+    }).length;
   const satValues = periods.map((p) => valueOf('OPD2', 'satisfaction', p)).filter((v): v is number => v !== null);
   const satMixed = satValues.some((v) => v <= 1) && satValues.some((v) => v > 1);
   const satLast = valueOf('OPD2', 'satisfaction', last);
@@ -549,7 +605,35 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
   const missingRates = rateValues.filter((r) => r.value === null);
   const rateMissing = missingRates.length;
 
+  const dataRole = role === 'data';
   const allAlerts: { id: string; tone: string; title: string; detail: string; action: string }[] = [
+    ...(related.length
+      ? [{
+          id: 'related-pending',
+          tone: 'amber',
+          title: `มีข้อมูลรอยืนยัน ${related.length} รายการ`,
+          detail: `${related[0].checkTitle} · ตรวจที่หน้าคุณภาพข้อมูลก่อนเผยแพร่`,
+          action: 'ดูรายละเอียดที่หน้าคุณภาพข้อมูล',
+        }]
+      : []),
+    ...(metric.status === 'pending'
+      ? [{
+          id: 'metric-pending',
+          tone: 'amber',
+          title: `นิยามยังรอตรวจสอบ: ${metric.name}`,
+          detail: 'ตัวชี้วัดนี้ยังรอฝ่ายการพยาบาลยืนยันนิยาม',
+          action: 'ตรวจที่หน้าคุณภาพข้อมูล',
+        }]
+      : []),
+    ...(unitId === 'W4'
+      ? [{
+          id: 'w4-open',
+          tone: 'info',
+          title: 'W.4 เปิดบริการ มิ.ย. 2569',
+          detail: 'ข้อมูลก่อนหน้าเป็น “ไม่เกี่ยวข้อง” ไม่ใช่ศูนย์',
+          action: 'ดูข้อมูล W.4',
+        }]
+      : []),
     {
       id: 'conflicts-block',
       tone: unresolvedHigh ? 'red' : 'green',
@@ -557,7 +641,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
       detail: unresolvedHigh ? `${nf(unresolvedHigh)} รายการสำคัญ` : 'ค่าที่เผยแพร่ผ่านการตรวจแล้ว',
       action: unresolvedHigh ? 'ยืนยันที่หน้าคุณภาพข้อมูล' : 'ดูข้อสังเกตได้ที่หน้าคุณภาพข้อมูล',
     },
-    ...(w4Item
+    ...(dataRole && w4Item
       ? [{
           id: 'w4-definition',
           tone: 'info',
@@ -566,7 +650,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           action: 'ไม่นำมาเปรียบเทียบกัน — ดูรายละเอียดที่หน้าคุณภาพข้อมูล',
         }]
       : []),
-    ...(icuJul !== null && Math.abs(icuJul - Math.round(icuJul)) > 0.001
+    ...(dataRole && icuJul !== null && Math.abs(icuJul - Math.round(icuJul)) > 0.001
       ? [{
           id: 'icu-decimal',
           tone: 'amber',
@@ -575,7 +659,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           action: 'ตรวจการกรอกช่องวัน',
         }]
       : []),
-    ...(zeroDischarge('W5') + zeroDischarge('W6') > 0
+    ...(dataRole && zeroDischarge('W5') + zeroDischarge('W6') > 0
       ? [{
           id: 'zero-discharge',
           tone: 'amber',
@@ -593,7 +677,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           action: 'ติดตามข้อมูลเพิ่มเติม',
         }]
       : []),
-    ...(satMixed
+    ...(dataRole && satMixed
       ? [{
           id: 'sat-mixed',
           tone: 'amber',
@@ -602,7 +686,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
           action: 'รออนุมัติหน่วย',
         }]
       : []),
-    ...(rateMissing
+    ...(dataRole && rateMissing
       ? [{
           id: 'rate-missing',
           tone: 'amber',
@@ -623,9 +707,48 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
   ];
   const toneRank: Record<string, number> = { red: 0, amber: 1, green: 2, info: 3 };
   const alertCount = allAlerts.filter((a) => a.tone === 'red' || a.tone === 'amber').length;
-  const alerts = [...allAlerts]
-    .sort((a, b) => (toneRank[a.tone] ?? 9) - (toneRank[b.tone] ?? 9))
-    .slice(0, 3);
+  const alerts = [...allAlerts].sort(
+    (a, b) => (toneRank[a.tone] ?? 9) - (toneRank[b.tone] ?? 9),
+  );
+
+    return {
+      visits,
+      erLast,
+      erAdmitLast,
+      bedDays,
+      revisitRate,
+      erRateLast,
+      tiles,
+      selectedUnitId,
+      selectedUnit,
+      kpiTiles,
+      deptItems,
+      opd1,
+      opd2Last,
+      opd1Admit,
+      opdClinics,
+      bedShare,
+      ipdAlos,
+      wardCompare,
+      bedStackDefs,
+      bedStackSeries,
+      allBedItems,
+      heatRows,
+      gaugeItems,
+      firstMissingIcuMetric,
+      wardRows,
+      qualityShown,
+      qualityHidden,
+      errAdmissions,
+      zeroDischarge,
+      satLast,
+      alertCount,
+      alerts,
+    };
+    // ค่าใน memo เปลี่ยนตามช่วงเวลา หน่วยงาน สิทธิ์ เกณฑ์ปกปิด และรายการที่ยืนยันแล้ว
+  }, [periods, last, unitFilter, role, threshold, registry, openTable, related, metric, unitId]);
+
+  const hasRedAlert = alerts.some((a) => a.tone === 'red');
 
   const rows = useMemo(() => {
     const units = unitFilter.length ? unitFilter : unitsWithMetric(metric.id);
@@ -755,77 +878,115 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         <span>{META.dataVersion} · นำเข้า {dateLabel(META.importedAt)} · ผู้ใช้ {roleLabel} · พิมพ์เมื่อ {nowLabel()}</span>
       </div>
 
-      <BenchmarkNotice />
-
       <div className="dash-toolbar no-print">
         <div className="dash-toolbar-row">
           <div className="filters inline">
             <div className="toolbar-popover" ref={rangeRef}>
               <button
+                ref={rangeBtnRef}
                 type="button"
                 className={`btn range-btn${rangeOpen ? ' is-open' : ''}`}
                 aria-expanded={rangeOpen}
                 aria-controls="dash-range-panel"
                 onClick={() => {
+                  setDraftFrom(from);
+                  setDraftTo(to);
                   setRangeOpen((open) => !open);
                   setMenuOpen(false);
                 }}
               >
-                <span className="range-label">ช่วงเวลา</span>
+                <span className="range-icon" aria-hidden="true">📅</span>
                 <span className="range-value">{periodShort(from)} – {periodShort(to)}</span>
                 <span className="toolbar-caret" aria-hidden="true">▾</span>
               </button>
               {rangeOpen ? (
                 <div id="dash-range-panel" className="toolbar-panel range-panel" aria-label="เลือกช่วงเวลา">
-                  <label className="field">
-                    <span>ตั้งแต่</span>
-                    <select value={from} onChange={(e) => { setFrom(e.target.value); if (e.target.value > to) setTo(e.target.value); setDashHighlight(null); }}>
-                      {ALL_PERIODS.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
-                    </select>
-                  </label>
-                  <label className="field">
-                    <span>ถึง</span>
-                    <select value={to} onChange={(e) => { setTo(e.target.value); if (e.target.value < from) setFrom(e.target.value); setDashHighlight(null); }}>
-                      {ALL_PERIODS.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
-                    </select>
-                  </label>
-                  <div className="chips" aria-label="ช่วงเวลาด่วน">
+                  <div className="range-title">เลือกช่วงเวลา</div>
+                  <div className="range-presets" role="group" aria-label="ช่วงเวลาด่วน">
                     {(() => {
+                      const available = ALL_PERIODS.filter((p) => p <= META.coverageEnd);
+                      const lastN = (n: number) => {
+                        const slice = available.slice(-n);
+                        return slice.length ? { from: slice[0], to: slice[slice.length - 1] } : null;
+                      };
                       const latestBe = Number(META.coverageEnd.slice(0, 4)) + 543;
                       const fy = thaiFiscalYearOf(META.coverageEnd);
                       const fyRange = fiscalYearRange(fy, ALL_PERIODS);
                       const calRange = calendarYearRange(latestBe, ALL_PERIODS);
-                      return (
-                        <>
-                          {calRange ? (
-                            <button
-                              type="button"
-                              className="chip"
-                              onClick={() => {
-                                setFrom(calRange.from);
-                                setTo(calRange.to);
-                                setRangeOpen(false);
-                              }}
-                            >
-                              ปี {latestBe}
-                            </button>
-                          ) : null}
-                          {fyRange ? (
-                            <button
-                              type="button"
-                              className="chip"
-                              onClick={() => {
-                                setFrom(fyRange.from);
-                                setTo(fyRange.to);
-                                setRangeOpen(false);
-                              }}
-                            >
-                              ปีงบฯ {fy}
-                            </button>
-                          ) : null}
-                        </>
+                      const presets: { label: string; range: { from: string; to: string } | null }[] = [
+                        { label: 'เดือนล่าสุด', range: lastN(1) },
+                        { label: '3 เดือน', range: lastN(3) },
+                        { label: '6 เดือน', range: lastN(6) },
+                        { label: '12 เดือน', range: lastN(12) },
+                        { label: `ปี ${latestBe}`, range: calRange },
+                        { label: `ปีงบฯ ${fy}`, range: fyRange },
+                      ];
+                      return presets.map((pr) =>
+                        pr.range ? (
+                          <button
+                            key={pr.label}
+                            type="button"
+                            className="chip"
+                            onClick={() => {
+                              setDraftFrom(pr.range!.from);
+                              setDraftTo(pr.range!.to);
+                            }}
+                          >
+                            {pr.label}
+                          </button>
+                        ) : null,
                       );
                     })()}
+                  </div>
+                  <div className="range-custom">
+                    <span className="range-custom-label">กำหนดช่วงเวลาเอง</span>
+                    <div className="range-fields">
+                      <label className="field">
+                        <span>ตั้งแต่เดือน</span>
+                        <select value={draftFrom} onChange={(e) => setDraftFrom(e.target.value)}>
+                          {ALL_PERIODS.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
+                        </select>
+                      </label>
+                      <label className="field">
+                        <span>ถึงเดือน</span>
+                        <select value={draftTo} onChange={(e) => setDraftTo(e.target.value)}>
+                          {ALL_PERIODS.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
+                        </select>
+                      </label>
+                    </div>
+                  </div>
+                  <div className="range-footer">
+                    <span className="range-count">
+                      {draftFrom <= draftTo
+                        ? `รวม ${ALL_PERIODS.filter((p) => p >= draftFrom && p <= draftTo).length} เดือน`
+                        : 'เดือนสิ้นสุดต้องไม่ก่อนเดือนเริ่มต้น'}
+                    </span>
+                    <div className="range-actions">
+                      <button
+                        type="button"
+                        className="btn small ghost"
+                        onClick={() => {
+                          setRangeOpen(false);
+                          rangeBtnRef.current?.focus();
+                        }}
+                      >
+                        ยกเลิก
+                      </button>
+                      <button
+                        type="button"
+                        className="btn small primary"
+                        disabled={draftFrom > draftTo}
+                        onClick={() => {
+                          setFrom(draftFrom);
+                          setTo(draftTo);
+                          setDashHighlight(null);
+                          setRangeOpen(false);
+                          rangeBtnRef.current?.focus();
+                        }}
+                      >
+                        ใช้ช่วงเวลา
+                      </button>
+                    </div>
                   </div>
                 </div>
               ) : null}
@@ -904,50 +1065,37 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         </div>
         <div className="field unit-filter">
           <span>หน่วยงาน</span>
-          <div className="chips">
-            <button
-              type="button"
-              className={`chip${selectedUnitId === null ? ' active' : ''}`}
-              onClick={() => handleUnitChange('HOSP')}
-              aria-pressed={selectedUnitId === null}
-            >
-              ทุกหน่วยงาน
-            </button>
-            {DATA.units.filter((u) => u.id !== 'HOSP').map((u) => {
-              const active = selectedUnitId === u.id;
-              return (
-                <button
-                  key={u.id}
-                  type="button"
-                  className={`chip${active ? ' active' : ''}`}
-                  onClick={() => handleUnitChange(active ? 'HOSP' : u.id)}
-                  aria-pressed={active}
-                >
-                  {u.short}
-                </button>
-              );
-            })}
-          </div>
+          <select
+            aria-label="หน่วยงาน"
+            value={selectedUnitId ?? 'HOSP'}
+            onChange={(e) => handleUnitChange(e.target.value)}
+          >
+            <option value="HOSP">ทุกหน่วยงาน</option>
+            {DATA.units
+              .filter((u) => u.id !== 'HOSP')
+              .map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name} ({u.short})
+                </option>
+              ))}
+          </select>
         </div>
+        <button
+          type="button"
+          className="btn small ghost"
+          onClick={() => {
+            setFrom(MONTHLY_2026[0]);
+            setTo(MONTHLY_2026[MONTHLY_2026.length - 1]);
+            setCategory('all');
+            handleUnitChange('HOSP');
+            setMetricId('hosp_visitors_visit');
+            setSelectedPeriod(null);
+            setDashHighlight(null);
+          }}
+        >
+          ล้างตัวกรอง
+        </button>
       </div>
-
-      {related.length ? (
-        <div className="notice warn">
-          <strong>มีข้อมูลรอยืนยัน {related.length} รายการ</strong>
-          <span>ตรวจที่หน้าคุณภาพข้อมูลก่อนเผยแพร่ · {related[0].checkTitle}</span>
-        </div>
-      ) : null}
-      {metric.status === 'pending' ? (
-        <div className="notice warn">
-          <strong>นิยามยังรอตรวจสอบ:</strong> {metric.name}
-        </div>
-      ) : null}
-      {unitId === 'W4' ? (
-        <div className="notice warn">
-          <strong>W.4 เปิดบริการ มิ.ย. 2569</strong>
-          <span>ข้อมูลก่อนหน้าเป็น “ไม่เกี่ยวข้อง” ไม่ใช่ศูนย์</span>
-        </div>
-      ) : null}
 
       <div className="view-bar no-print" role="tablist" aria-label="มุมมองแดชบอร์ด">
         {VIEWS.map((v) => (
@@ -962,14 +1110,16 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
             {v.label}
           </button>
         ))}
-        <span className="view-attention">{alertCount} รายการต้องตรวจ</span>
+        <span className={`view-attention${alertCount === 0 ? ' ok' : hasRedAlert ? ' red' : ''}`}>
+          {alertCount === 0 ? 'สถานะข้อมูลปกติ' : `${alertCount} รายการต้องตรวจ`}
+        </span>
       </div>
 
       <div className="dash-grid">
-        <Part views={['exec', 'ops']} view={view}>
+        <Part views={['exec']} view={view}>
         <KpiPanel
           title={selectedUnit ? `ตัวชี้วัดแผนก ${selectedUnit.short}` : 'ภาพรวมตัวชี้วัดโรงพยาบาล'}
-          tiles={kpiTiles}
+          tiles={kpiTiles.slice(0, 6)}
           periodCount={periods.length}
           selectedId={dashHighlight?.panel === 'kpi' ? dashHighlight.key : null}
           onOpen={(t) => {
@@ -988,7 +1138,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         />
         </Part>
 
-        <Part views={['exec', 'ops']} view={view}>
+        <Part views={['exec']} view={view}>
         <TrendPanel
           role={role}
           metric={metric}
@@ -1023,7 +1173,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         />
         </Part>
 
-        <Part views={['ops']} view={view}>
+        <Part views={['deep']} view={view}>
         <DeptPanel
           last={last}
           items={deptItems}
@@ -1036,7 +1186,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         />
         </Part>
 
-        <Part views={['exec', 'ops', 'deep']} view={view}>
+        <Part views={['exec', 'deep']} view={view}>
         <SmallMultiplesPanel
           role={role}
           currentMetricId={metricId}
@@ -1049,7 +1199,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         />
         </Part>
 
-        <Part views={['ops']} view={view}>
+        <Part views={['deep']} view={view}>
         <OpdPanel
           last={last}
           opd1={opd1}
@@ -1108,7 +1258,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         />
         </Part>
 
-        <Part views={['ops']} view={view}>
+        <Part views={['deep']} view={view}>
         <ErPanel
           period={last}
           erLast={erLast}
@@ -1120,7 +1270,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         />
         </Part>
 
-        <Part views={['ops', 'deep']} view={view}>
+        <Part views={['deep']} view={view}>
         <WardPanel
           rows={wardRows}
           selected={
@@ -1342,7 +1492,7 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
         />
         </Part>
 
-        <Part views={['ops']} view={view}>
+        <Part views={['deep']} view={view}>
         <BedOccupancyPanel
           periods={periods}
           width="w7"
@@ -1383,8 +1533,13 @@ export default function Dashboard({ role, threshold, presenting, togglePresentin
               case 'w4-definition':
               case 'rate-missing':
               case 'pending':
+              case 'related-pending':
+              case 'metric-pending':
                 setDashHighlight({ panel: 'alert', key: alert.id });
                 onNavigatePage?.('quality');
+                break;
+              case 'w4-open':
+                openRef('alert', alert.id, { unitId: 'W4', metricId: 'w4_patients', period: last });
                 break;
               case 'icu-decimal':
                 openRef('alert', alert.id, { unitId: 'ICU', metricId: 'ward_bed_days', period: '2026-07' });

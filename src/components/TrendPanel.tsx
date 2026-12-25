@@ -56,6 +56,7 @@ export function TrendPanel({
   onSelectPoint,
   effectiveUnitShort,
 }: Props) {
+  const hasData = trend.some((s) => s.points.some((p) => p.value !== null));
   return (
     <>
         <section className="panel w7">
@@ -90,6 +91,12 @@ export function TrendPanel({
               </div>
             }
           />
+          {!hasData ? (
+            <div className="empty-panel">
+              <strong>ไม่พบข้อมูลในช่วงเวลาที่เลือก</strong>
+              <span>ลองเปลี่ยนช่วงเวลาหรือหน่วยงานด้านบน</span>
+            </div>
+          ) : (
           <ChartTableSwitch
             label={`แนวโน้ม ${metric.name} ของ ${unit.name}`}
             chart={
@@ -135,6 +142,7 @@ export function TrendPanel({
               />
             }
           />
+          )}
         </section>
     </>
   );

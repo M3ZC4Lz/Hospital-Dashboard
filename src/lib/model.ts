@@ -57,16 +57,60 @@ export interface Dataset {
 
 /** โหมดข้อมูลทดสอบ: รันด้วย `npm run dev:sample` (อ่าน src/data/sample) โดยไม่แตะข้อมูลจริง */
 export const IS_SAMPLE_DATA = import.meta.env.VITE_DATASET === 'sample';
-// โหลดชุดข้อมูลสำรองด้วย dynamic import เพื่อไม่ให้ติดไปใน main bundle
-const raw = IS_SAMPLE_DATA
-  ? (await import('../data/sample/dataset.json')).default
-  : (await import('../data/dataset.json')).default;
 
-export const DATA = raw as unknown as Dataset;
+/** เมตาข้อมูลตั้งต้นก่อนได้รับข้อมูลจริงจาก API (โหมด API จะได้ข้อมูลจาก /api/dataset) */
+const EMPTY_META: Dataset['meta'] = {
+  hospital: 'โรงพยาบาลมิตรภาพสามัคคี',
+  department: 'ฝ่ายการพยาบาล',
+  sourceFile: '',
+  importedAt: '',
+  dataVersion: '',
+  yearBasis: 'calendar',
+  yearBasisNote: '',
+  coverageStart: '2026-01',
+  coverageEnd: '2026-10',
+  historyStart: '2017-01',
+  monthsCovered: 0,
+  rowCount: 0,
+  sheetCount: 0,
+  privacy: '',
+  suppressionDefaultN: 5,
+};
+
+export const DATA: Dataset = {
+  meta: { ...EMPTY_META },
+  categories: {},
+  units: [],
+  metrics: [],
+  rows: [],
+  sources: [],
+};
 export const META = DATA.meta;
 
-export const METRIC_MAP = new Map(DATA.metrics.map((m) => [m.id, m]));
-export const UNIT_MAP = new Map(DATA.units.map((u) => [u.id, u]));
+export const METRIC_MAP = new Map<string, Metric>();
+export const UNIT_MAP = new Map<string, UnitInfo>();
+
+export const THAI_METRIC_LABEL: Record<string, string> = {};
+
+/** โหลดชุดข้อมูลสำรองที่ฝังมากับแอป — ใช้เฉพาะโหมดไฟล์สำรอง/ข้อมูลทดสอบ หรือเมื่อเรียก API ไม่ได้ */
+export async function loadEmbeddedDataset(): Promise<Dataset> {
+  const raw = IS_SAMPLE_DATA
+    ? (await import('../data/sample/dataset.json')).default
+    : (await import('../data/dataset.json')).default;
+  const next = raw as unknown as Dataset;
+  applyDataset(next);
+  return next;
+}
+
+function isFileModeStorage(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem('nursing.dataSource') === 'file';
+  } catch {
+    return false;
+  }
+}
+
+
 
 export const TH_MONTHS = [
   'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
@@ -288,10 +332,6 @@ export function display(metric: Metric, value: number | null, status: Status, th
   return { text: nf(value, Number.isInteger(value) ? 0 : 2), suppressed: false, numeric: value };
 }
 
-export const THAI_METRIC_LABEL: Record<string, string> = Object.fromEntries(
-  DATA.metrics.map((m) => [m.id, m.name]),
-);
-
 /** ผลรวมที่ต้องปกปิดเพิ่มเมื่อมีค่าที่ถูกปกปิดอยู่ในรายการ (กันการหาค่าโดยการลบกัน) */
 export function aggregateDisplay(
   metric: Metric,
@@ -317,12 +357,22 @@ export const MONTHLY_2026 = periodRange(`${META.coverageStart.slice(0, 4)}-01`, 
 /** ทุกงวดรายเดือนที่มีในฐานข้อมูลกลาง ตั้งแต่ historyStart ถึง coverageEnd */
 export const ALL_PERIODS = periodRange(META.historyStart, META.coverageEnd);
 
-/** แทนที่ข้อมูลจาก API โดยคง reference ของ array เดิมไว้ให้หน้าจอที่ import ไปแล้ว */
+/** แทนที่ข้อมูลจาก API โดยคง reference ของ array/Map เดิมไว้ให้หน้าจอที่ import ไปแล้ว */
 export function applyDataset(next: Dataset): void {
   DATA.rows.splice(0, DATA.rows.length, ...next.rows);
   rebuildRowMap();
   Object.assign(DATA.meta, next.meta);
   DATA.sources.splice(0, DATA.sources.length, ...next.sources);
+  DATA.categories = {};
+  Object.assign(DATA.categories, next.categories ?? {});
+  DATA.units.splice(0, DATA.units.length, ...(next.units ?? []));
+  DATA.metrics.splice(0, DATA.metrics.length, ...(next.metrics ?? []));
+  UNIT_MAP.clear();
+  for (const u of DATA.units) UNIT_MAP.set(u.id, u);
+  METRIC_MAP.clear();
+  for (const m of DATA.metrics) METRIC_MAP.set(m.id, m);
+  for (const key of Object.keys(THAI_METRIC_LABEL)) delete THAI_METRIC_LABEL[key];
+  for (const m of DATA.metrics) THAI_METRIC_LABEL[m.id] = m.name;
   const monthly = periodRange(`${DATA.meta.coverageStart.slice(0, 4)}-01`, DATA.meta.coverageEnd);
   MONTHLY_2026.splice(0, MONTHLY_2026.length, ...monthly);
   const all = periodRange(DATA.meta.historyStart, DATA.meta.coverageEnd);
@@ -336,4 +386,11 @@ export function niceCeil(value: number): number {
   const n = value / base;
   const step = n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10;
   return step * base;
+}
+
+// โหลดชุดข้อมูลสำรองเฉพาะเมื่อต้องใช้จริง: โหมดข้อมูลทดสอบ, ไฟล์สำรองในเครื่อง, หรือรันเทสต์
+// โหมด API ปกติจะไม่ดาวน์โหลด dataset chunk เลย — รอรับข้อมูลจาก /api/dataset แทน
+// (อยู่ท้ายไฟล์เพื่อให้ ROW_MAP/MONTHLY_2026 ฯลฯ ถูกประกาศครบก่อน)
+if (IS_SAMPLE_DATA || isFileModeStorage() || import.meta.env.MODE === 'test') {
+  await loadEmbeddedDataset();
 }

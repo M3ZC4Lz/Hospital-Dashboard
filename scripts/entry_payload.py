@@ -27,7 +27,7 @@ def login(api_base: str):
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     body = json.dumps(
         {
-            "user": os.environ.get("NURSING_USER", "pilot-data"),
+            "user": os.environ.get("NURSING_USER", "nurse1"),
             "password": os.environ.get("NURSING_PASSWORD", "data-pilot-2569"),
         }
     ).encode("utf-8")

@@ -7,7 +7,7 @@
 const base = (process.env.BASE_URL ?? 'http://127.0.0.1:8787').replace(/\/$/, '');
 const total = Number(process.env.LOAD_REQUESTS ?? 50);
 const concurrency = Math.max(1, Number(process.env.LOAD_CONCURRENCY ?? 10));
-const user = process.env.NURSING_USER ?? 'pilot-data';
+const user = process.env.NURSING_USER ?? 'nurse1';
 const password = process.env.NURSING_PASSWORD ?? 'data-pilot-2569';
 
 const login = await fetch(`${base}/api/login`, {

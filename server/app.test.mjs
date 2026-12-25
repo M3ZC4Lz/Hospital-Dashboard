@@ -41,15 +41,15 @@ test('health รายงานจำนวนแถว รุ่นข้อม
 
 test('พยาบาลไม่เห็นตัวชี้วัดหมวดคุณภาพ และ API ปฏิเสธการเรียกตรง', () => {
   const db = setup();
-  const list = get(db, 'pilot-nurse', '/api/metrics').body.metrics;
+  const list = get(db, 'nurse1', '/api/metrics').body.metrics;
   assert.ok(list.every((m) => m.category !== 'quality'));
-  const direct = get(db, 'pilot-nurse', '/api/cells', 'unit=ICU&metric=icu_ir');
+  const direct = get(db, 'nurse1', '/api/cells', 'unit=ICU&metric=icu_ir');
   assert.equal(direct.status, 403);
 });
 
 test('/api/dataset ส่งตัวชี้วัดหมวดคุณภาพให้ผู้บริหาร (อ่านอย่างเดียว)', () => {
   const db = setup();
-  const res = get(db, 'pilot-exec', '/api/dataset');
+  const res = get(db, 'nurse2', '/api/dataset');
   assert.equal(res.status, 200);
   assert.ok(res.body.metrics.some((m) => m.category === 'quality'));
   const ids = new Set(res.body.metrics.map((m) => m.id));
@@ -58,20 +58,20 @@ test('/api/dataset ส่งตัวชี้วัดหมวดคุณภ�
 
 test('/api/dataset ยังส่งตัวชี้วัดหมวดคุณภาพให้ผู้รับผิดชอบข้อมูล', () => {
   const db = setup();
-  const res = get(db, 'pilot-data', '/api/dataset');
+  const res = get(db, 'nurse3', '/api/dataset');
   assert.ok(res.body.metrics.some((m) => m.category === 'quality'));
   assert.ok(res.body.rows.some((r) => r[2] === 'icu_ir'));
 });
 
 test('ผู้รับผิดชอบข้อมูลเห็นหมวดคุณภาพ', () => {
   const db = setup();
-  const r = get(db, 'pilot-data', '/api/cells', 'unit=ICU&metric=icu_ir');
+  const r = get(db, 'nurse3', '/api/cells', 'unit=ICU&metric=icu_ir');
   assert.equal(r.status, 200);
 });
 
 test('ความขัดแย้งระดับข้อมูลไม่ซ่อนค่าแล้ว', () => {
   const db = setup();
-  const r = get(db, 'pilot-data', '/api/cells', 'unit=W4&metric=w4_patients&from=2026-09&to=2026-09');
+  const r = get(db, 'nurse3', '/api/cells', 'unit=W4&metric=w4_patients&from=2026-09&to=2026-09');
   assert.notEqual(r.body.cells[0].value, null);
   assert.notEqual(r.body.cells[0].status, 'check');
 });
@@ -83,13 +83,13 @@ test('ยืนยันความขัดแย้งแล้วค่า�
     method: 'PUT',
     path: `/api/conflicts/${key}/decision`,
     query: new URLSearchParams(),
-    headers: as(db, `pilot-data`),
+    headers: as(db, `nurse3`),
     body: { status: 'primary', reason: 'ตรวจกับต้นฉบับแล้ว' },
   });
   assert.equal(put.status, 200);
-  const cell = get(db, 'pilot-data', '/api/cells', 'unit=W4&metric=w4_patients&from=2026-09&to=2026-09');
+  const cell = get(db, 'nurse3', '/api/cells', 'unit=W4&metric=w4_patients&from=2026-09&to=2026-09');
   assert.notEqual(cell.body.cells[0].value, null);
-  const log = get(db, 'pilot-data', '/api/audit');
+  const log = get(db, 'nurse3', '/api/audit');
   assert.ok(log.body.events.some((e) => e.action === 'conflict.decide'));
 });
 
@@ -100,7 +100,7 @@ test('ผู้ที่ไม่ใช่ data ยืนยันความ�
     method: 'PUT',
     path: `/api/conflicts/${key}/decision`,
     query: new URLSearchParams(),
-    headers: as(db, 'pilot-exec'),
+    headers: as(db, 'nurse2'),
     body: { status: 'primary', reason: 'x' },
   });
   assert.equal(denied.status, 403);
@@ -108,7 +108,7 @@ test('ผู้ที่ไม่ใช่ data ยืนยันความ�
     method: 'PUT',
     path: `/api/conflicts/${key}/decision`,
     query: new URLSearchParams(),
-    headers: as(db, 'pilot-data'),
+    headers: as(db, 'nurse3'),
     body: { status: 'primary', reason: '  ' },
   });
   assert.equal(empty.status, 400);
@@ -129,21 +129,21 @@ test('มอบหมายผู้ติดตามได้ และส่�
     method: 'PUT',
     path: `/api/conflicts/${encodeURIComponent(key)}/task`,
     query: new URLSearchParams(),
-    headers: as(db, 'pilot-data'),
-    body: { owner: 'pilot-data', dueAt: '2026-12-09', note: 'ติดตามหน่วยไตเทียม' },
+    headers: as(db, 'nurse3'),
+    body: { owner: 'nurse3', dueAt: '2026-12-09', note: 'ติดตามหน่วยไตเทียม' },
   });
   assert.equal(res.status, 200);
-  assert.equal(res.body.owner, 'pilot-data');
+  assert.equal(res.body.owner, 'nurse3');
 
-  const dataset = get(db, 'pilot-data', '/api/dataset').body;
+  const dataset = get(db, 'nurse3', '/api/dataset').body;
   assert.equal(dataset.tasks[key].dueAt, '2026-12-09');
 
-  const conflicts = get(db, 'pilot-data', '/api/conflicts').body.conflicts;
+  const conflicts = get(db, 'nurse3', '/api/conflicts').body.conflicts;
   const item = conflicts.find((c) => c.key === key);
-  assert.equal(item.task.owner, 'pilot-data');
+  assert.equal(item.task.owner, 'nurse3');
   assert.equal(item.task.note, 'ติดตามหน่วยไตเทียม');
 
-  const log = get(db, 'pilot-data', '/api/audit').body.events;
+  const log = get(db, 'nurse3', '/api/audit').body.events;
   assert.ok(log.some((e) => e.action === 'conflict.assign'));
 });
 
@@ -154,7 +154,7 @@ test('ผู้บริหารมอบหมายไม่ได้ แล�
     method: 'PUT',
     path: `/api/conflicts/${encodeURIComponent(key)}/task`,
     query: new URLSearchParams(),
-    headers: as(db, 'pilot-exec'),
+    headers: as(db, 'nurse2'),
     body: { owner: 'x' },
   });
   assert.equal(denied.status, 403);
@@ -163,7 +163,7 @@ test('ผู้บริหารมอบหมายไม่ได้ แล�
     method: 'PUT',
     path: `/api/conflicts/${encodeURIComponent(key)}/task`,
     query: new URLSearchParams(),
-    headers: as(db, 'pilot-data'),
+    headers: as(db, 'nurse3'),
     body: { owner: '   ' },
   });
   assert.equal(empty.status, 400);
@@ -172,8 +172,8 @@ test('ผู้บริหารมอบหมายไม่ได้ แล�
     method: 'PUT',
     path: `/api/conflicts/${encodeURIComponent(key)}/task`,
     query: new URLSearchParams(),
-    headers: as(db, 'pilot-data'),
-    body: { owner: 'pilot-data', dueAt: '09/12/2026' },
+    headers: as(db, 'nurse3'),
+    body: { owner: 'nurse3', dueAt: '09/12/2026' },
   });
   assert.equal(badDue.status, 400);
 });
@@ -185,18 +185,18 @@ test('ยกเลิกงานที่มอบหมายแล้วห�
     method: 'PUT',
     path: `/api/conflicts/${encodeURIComponent(key)}/task`,
     query: new URLSearchParams(),
-    headers: as(db, 'pilot-data'),
-    body: { owner: 'pilot-data' },
+    headers: as(db, 'nurse3'),
+    body: { owner: 'nurse3' },
   });
   const removed = handle(db, {
     method: 'DELETE',
     path: `/api/conflicts/${encodeURIComponent(key)}/task`,
     query: new URLSearchParams(),
-    headers: as(db, 'pilot-data'),
+    headers: as(db, 'nurse3'),
     body: undefined,
   });
   assert.equal(removed.status, 200);
-  assert.equal(get(db, 'pilot-data', '/api/dataset').body.tasks[key], undefined);
+  assert.equal(get(db, 'nurse3', '/api/dataset').body.tasks[key], undefined);
 });
 
 test('/api/dataset อัปเดต coverageEnd และ monthsCovered ตามปีล่าสุด ไม่ hardcode 2026', () => {
@@ -204,7 +204,7 @@ test('/api/dataset อัปเดต coverageEnd และ monthsCovered ตา
   db.prepare(
     "INSERT INTO cells (period, unit, metric, value, status, source_idx, origin, flag, version) VALUES ('2027-01', 'W5', 'new_admit', 50, 'ok', 0, 'web', 'ok', 1)",
   ).run();
-  const res = get(db, 'pilot-data', '/api/dataset');
+  const res = get(db, 'nurse3', '/api/dataset');
   assert.equal(res.status, 200);
   assert.equal(res.body.meta.coverageEnd, '2027-01');
   assert.equal(res.body.meta.monthsCovered, 1);
@@ -221,7 +221,7 @@ test('/api/workbook ต้องล็อกอินก่อน และค�
   });
   assert.equal(unauth.status, 401);
 
-  const okRes = get(db, 'pilot-nurse', '/api/workbook');
+  const okRes = get(db, 'nurse1', '/api/workbook');
   assert.equal(okRes.status, 200);
   assert.ok(Array.isArray(okRes.body.sheets));
   assert.ok(okRes.body.sheets.length > 0);
@@ -229,7 +229,7 @@ test('/api/workbook ต้องล็อกอินก่อน และค�
 
 test('/api/dataset รองรับ ETag และคืน 304 เมื่อข้อมูลยังไม่เปลี่ยน', () => {
   const db = setup();
-  const first = get(db, 'pilot-data', '/api/dataset');
+  const first = get(db, 'nurse3', '/api/dataset');
   assert.equal(first.status, 200);
   const etag = first.headers?.etag;
   assert.ok(etag);
@@ -238,7 +238,7 @@ test('/api/dataset รองรับ ETag และคืน 304 เมื่�
     method: 'GET',
     path: '/api/dataset',
     query: new URLSearchParams(),
-    headers: { ...as(db, 'pilot-data'), 'if-none-match': etag },
+    headers: { ...as(db, 'nurse3'), 'if-none-match': etag },
     body: undefined,
   });
   assert.equal(notModified.status, 304);

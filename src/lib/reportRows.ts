@@ -14,6 +14,8 @@ export interface ComputedReportRow extends ReportRowDef {
   delta: number | null;
   total: number | null;
   totalAllowed: boolean;
+  /** จำนวนเดือนในช่วงที่มีข้อมูลจริง (ไม่นับเดือนที่ขาดเป็น 0) */
+  monthsCovered: number;
 }
 
 export const REPORT_ROWS: ReportRowDef[] = [
@@ -51,8 +53,13 @@ export function computeReportRows(
     const agg = METRIC_MAP.get(row.metric)?.agg ?? 'sum';
     const totalAllowed = agg === 'sum' || periods.length <= 1;
     let total: number | null = null;
+    let monthsCovered = 0;
     if (totalAllowed) {
-      total = periods.reduce((sum, p) => sum + (readCell(row.unit, row.metric, p)?.[3] ?? 0), 0);
+      const present = periods
+        .map((p) => readCell(row.unit, row.metric, p)?.[3] ?? null)
+        .filter((v): v is number => v !== null);
+      monthsCovered = present.length;
+      total = present.length ? present.reduce((sum, v) => sum + v, 0) : null;
     }
 
     return {
@@ -62,6 +69,7 @@ export function computeReportRows(
       delta,
       total,
       totalAllowed,
+      monthsCovered,
     };
   });
 }

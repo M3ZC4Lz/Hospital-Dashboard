@@ -167,8 +167,8 @@ function ensureSupport(db, data) {
   ).run(WEB_SOURCE_IDX);
   const putMember = db.prepare('INSERT OR IGNORE INTO unit_members (user, unit) VALUES (?, ?)');
   for (const u of data.units) {
-    putMember.run('pilot-nurse', u.id);
-    putMember.run('pilot-data', u.id);
+    putMember.run('nurse1', u.id);
+    putMember.run('nurse3', u.id);
   }
 }
 
@@ -209,8 +209,8 @@ export function seed(db, { data = dataset, qualityData = quality, force = false 
 
     const putMember = db.prepare('INSERT OR IGNORE INTO unit_members (user, unit) VALUES (?, ?)');
     for (const u of data.units) {
-      putMember.run('pilot-nurse', u.id);
-      putMember.run('pilot-data', u.id);
+      putMember.run('nurse1', u.id);
+      putMember.run('nurse3', u.id);
     }
 
     const putMetric = db.prepare('INSERT INTO metrics (id, category, data) VALUES (?, ?, ?)');
