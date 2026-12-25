@@ -22,12 +22,16 @@
 ## โครงสร้างโปรเจกต์
 
 ```
-apps/web/src/        React app (pages/, components/, lib/, data/)
-apps/backend/src/    API + SQLite/PostgreSQL adapters and tests
-apps/backend/sql/    schema PostgreSQL (01_schema.sql) และ role/สิทธิ์ (02_roles.sql)
-server/data/         ฐานข้อมูลจริง nursing.sqlite (+ -wal/-shm) — ไม่ถูก commit
-scripts/             สคริปต์สกัด Excel / นำเข้า / ทดสอบข้อมูล (Python, Node)
-docs/                เอกสารปฏิบัติการและผลตรวจข้อมูล
+apps/
+  web/src/             React app พร้อม pages/, components/, lib/, data/
+  backend/
+    src/               API, ตัวเชื่อม SQLite/PostgreSQL และเทสต์
+    sql/               ไฟล์ SQL สำหรับ PostgreSQL
+server/data/           ไฟล์ SQLite ในเครื่องสำหรับ dev/เทสต์ ไม่ขึ้น Git
+scripts/               สคริปต์เริ่มระบบ นำเข้า สำรอง และทดสอบข้อมูล
+e2e/                   เทสต์การใช้งานผ่านเบราว์เซอร์ด้วย Playwright
+docs/                  คู่มือผู้ใช้และเอกสารปฏิบัติการ
+package.json           คำสั่งหลักของโปรเจกต์
 ```
 
 ## ติดตั้งและรันโหมดพัฒนา
@@ -38,7 +42,7 @@ pnpm dev
 ```
 
 `pnpm dev` สตาร์ตทั้ง API (พอร์ต 8787) และ Vite (พอร์ต 5173) พร้อมกันในคำสั่งเดียว — รอ API ตอบ `/api/health` ก่อนแล้วค่อยเปิด Vite และอ่านค่า `DATABASE_URL` จากไฟล์ `.env` ให้อัตโนมัติ (ถ้ามี) หน้าจอ CMD แสดงเฉพาะสรุปการเริ่มระบบ (ปิด log ต่อคำขอเป็นค่าเริ่มต้น เปิดด้วย `LOG_REQUESTS=1`)
-และถ้า API ที่สตาร์ตไว้ตายหรือไม่ตอบ `/api/health` จะเริ่มใหม่ให้อัตโนมัติ
+หากต้องการเริ่ม API ใหม่หลังหยุด ให้รัน `pnpm dev` อีกครั้ง
 ถ้ามี API ที่ทำงานอยู่แล้วที่พอร์ต 8787 (เช่นรัน `pnpm server:forever` ไว้) จะใช้ตัวเดิมและเปิดแค่ Vite
 เปลี่ยนพอร์ต API ได้ด้วย `PORT` และพอร์ต Vite ได้ด้วย `VITE_PORT` เช่น `PORT=8790 VITE_PORT=5190 pnpm dev`
 
@@ -224,6 +228,9 @@ E2E ใช้ Vite พอร์ต 5184 และ API พอร์ต 8788 โ�
 ทำให้ไม่แตะ `server/data/nursing.sqlite` เลย — ครั้งแรกต้องติดตั้งเบราว์เซอร์ด้วย
 `pnpm exec playwright install chromium`
 
+หากใช้ Microsoft Edge ที่ติดตั้งอยู่แล้ว สามารถตั้ง `PLAYWRIGHT_BROWSER_CHANNEL=msedge`
+ก่อนรัน E2E ได้ ส่วน `pnpm run test:postgres` จะสร้าง PostgreSQL ชั่วคราวเพื่อทดสอบแยกจากฐานข้อมูลจริง
+
 ## ตรวจคุณภาพโค้ด (ตรงกับ CI)
 
 ```bash
@@ -271,6 +278,7 @@ python scripts/extract.py --source "สถิติรายงานประ�
 
 - [`docs/data-entry-ops.md`](docs/data-entry-ops.md) — วิธีใช้งานหน้ากรอกข้อมูล, สิทธิ์, ล็อกงวด, สำรองข้อมูล
 - [`docs/user-guide/index.html`](docs/user-guide/index.html) — คู่มือผู้ใช้ภาษาไทยแบบมีรูปภาพประกอบ ครอบคลุมทุกหน้า (เปิดในเบราว์เซอร์)
+- [`docs/user-guide/manual.pdf`](docs/user-guide/manual.pdf) — คู่มือฉบับ PDF
 - [`docs/user-guide-th.md`](docs/user-guide-th.md) — คู่มือผู้ใช้แบบสั้น
 - [`docs/data-confirmation-2569.md`](docs/data-confirmation-2569.md) — หนังสือขอตรวจสอบ/ยืนยันค่าที่ขัดแย้ง พร้อมเลขเซลล์
 - [`docs/data-audit-2026-11-30.md`](docs/data-audit-2026-11-30.md) — ประเด็นข้อมูลที่ค้างตรวจ
@@ -282,5 +290,5 @@ python scripts/extract.py --source "สถิติรายงานประ�
 - การยืนยันตัวตนเป็นบัญชีในฐานข้อมูล (คุกกี้เซสชัน) ยังไม่มี SSO ของโรงพยาบาล
 - `/api/dataset` ส่งข้อมูลทั้งชุดให้ผู้ใช้ที่ล็อกอิน (ละเอียดเท่ากับ JSON ที่ฝังในบันเดิล)
 - ไฟล์ฐานข้อมูลจริง `server/data/*.sqlite`, `-wal`, `-shm` ถูก ignore ไม่ขึ้น Git
-- ไฟล์ข้อมูลจริง (`apps/web/src/data/dataset.json`, `quality.json`, `server/assets/workbook.json`, `.xlsx` ต้นทาง)
+- ไฟล์ข้อมูลตั้งต้นอยู่ใน `apps/web/src/data/` และไฟล์ Excel ต้นทางใช้กับสคริปต์ใน `scripts/` ควรตรวจสิทธิ์เผยแพร่ก่อนเพิ่มข้อมูลโรงพยาบาลลง Git
   ถูก commit เพื่อให้ build ได้ — ควรใช้ repo แบบ private และเปลี่ยนเป็น public เฉพาะเมื่อย้ายข้อมูลจริงออกแล้ว
