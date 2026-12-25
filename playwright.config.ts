@@ -21,12 +21,12 @@ export default defineConfig({
     baseURL: WEB_URL,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], channel: process.env.PLAYWRIGHT_BROWSER_CHANNEL } }],
   webServer: [
     {
-      command: 'node server/index.mjs',
+      command: 'node apps/backend/src/index.mjs',
       url: `${API_URL}/api/health`,
-      env: { PORT: String(API_PORT), DB_PATH: ':memory:', LOGIN_RATE_LIMIT: '100' },
+      env: { PORT: String(API_PORT), DB_PATH: ':memory:', LOGIN_RATE_LIMIT: '100', NURSING_SKIP_ENV: '1' },
       reuseExistingServer: false,
       timeout: 60_000,
     },

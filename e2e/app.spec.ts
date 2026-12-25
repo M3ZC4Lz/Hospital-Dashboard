@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { readFileSync } from 'node:fs';
 import { login, passwordFor } from './auth';
 
 test('แดชบอร์ดโหลดได้ และไม่มี accessibility violation ระดับ serious', async ({ page }) => {
@@ -47,20 +46,17 @@ test('ตารางข้อมูลแสดงผล และส่งอ�
   expect(download.suggestedFilename()).toMatch(/\.csv$/);
 });
 
-test('มุมมองตามไฟล์ Excel ส่งออกเป็น .xlsx ได้', async ({ page }) => {
+test('หน้า Records ไม่มีมุมมอง Excel และส่งออก CSV ได้', async ({ page }) => {
   await login(page);
   await page.goto('/?page=records&view=sheet');
 
-  const button = page.getByRole('button', { name: 'ส่งออก Excel' });
+  await expect(page.getByRole('tab', { name: 'รายการข้อมูล' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Excel|ไฟล์ Excel/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'ส่งออก Excel' })).toHaveCount(0);
+  const button = page.getByRole('button', { name: 'ส่งออก CSV' });
   await expect(button).toBeEnabled();
   const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
-  expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
-
-  const path = await download.path();
-  expect(path).toBeTruthy();
-  const bytes = readFileSync(path!);
-  expect(bytes.subarray(0, 2).toString('latin1')).toBe('PK');
-  expect(bytes.length).toBeGreaterThan(10_000);
+  expect(download.suggestedFilename()).toMatch(/\.csv$/);
 });
 
 test('ผู้บริหารเปิดหน้ากรอกข้อมูลไม่ได้', async ({ page }) => {
@@ -121,7 +117,7 @@ test('Explorer จัดกลุ่มตามหน่วยงานแส�
   await expect(sparklines.first()).toHaveAttribute('aria-label', /แนวโน้มรายเดือน/);
 });
 
-test('แดชบอร์ดมุมมองเจาะลึกแสดง Dumbbell และ Waterfall', async ({ page }) => {
+test('แดชบอร์ดมุมมองเจาะลึกแสดงการเปรียบเทียบและองค์ประกอบวันนอน', async ({ page }) => {
   await login(page, 'nurse3');
   await page.goto('/?page=dashboard&view=deep&from=2026-01&to=2026-10');
   await page.waitForLoadState('networkidle');
@@ -130,14 +126,12 @@ test('แดชบอร์ดมุมมองเจาะลึกแสด�
   await expect(dumbbell).toBeVisible();
   await expect(dumbbell.locator('[role="button"]')).toHaveCount(20);
 
-  const waterfall = page.locator('.waterfall');
-  await expect(waterfall).toBeVisible();
-  await expect(page.locator('.waterfall-wrap').locator('xpath=ancestor::section')).toContainText('การเปลี่ยนแปลงวันนอน');
-  await expect(waterfall.locator('.wf-value').last()).toHaveText('579');
+  const bedPanel = page.locator('section.panel').filter({ hasText: 'องค์ประกอบวันนอนรายเดือน' });
+  await expect(bedPanel.locator('.stacked')).toBeVisible();
+  await expect(bedPanel.locator('.stacked [role="button"]').first()).toBeVisible();
 
   await page.goto('/?page=dashboard&view=risk');
-  await expect(page.getByText('ยังไม่กำหนดเกณฑ์เป้าหมาย').first()).toBeVisible();
-  await expect(page.getByText('ขีดดำ = เกณฑ์เป้าหมาย')).toHaveCount(0);
+  await expect(page.locator('.panel-title').getByText('คุณภาพ ความปลอดภัย และความพึงพอใจ')).toBeVisible();
 });
 
 test('แผงแดชบอร์ดสลับมุมมองกราฟและตารางได้', async ({ page }) => {
@@ -163,12 +157,11 @@ test('แผงแดชบอร์ดสลับมุมมองกรา�
   await expect(yoyPanel.locator('.dumbbell')).toHaveCount(0);
   await expect(yoyPanel.locator('.alt-table tbody tr')).toHaveCount(10);
 
-  const waterfallPanel = page.locator('section.panel').filter({ hasText: 'การเปลี่ยนแปลงวันนอน' });
-  await expect(waterfallPanel.locator('.waterfall')).toBeVisible();
-  await waterfallPanel.getByRole('button', { name: 'ตาราง', exact: true }).click();
-  await expect(waterfallPanel.locator('.waterfall')).toHaveCount(0);
-  await expect(waterfallPanel.locator('.alt-table')).toBeVisible();
-  await expect(waterfallPanel.locator('.alt-table tbody tr').last()).toContainText('579');
+  const bedPanel = page.locator('section.panel').filter({ hasText: 'องค์ประกอบวันนอนรายเดือน' });
+  await expect(bedPanel.locator('.stacked')).toBeVisible();
+  await bedPanel.getByRole('button', { name: 'ตาราง', exact: true }).click();
+  await expect(bedPanel.locator('.stacked')).toHaveCount(0);
+  await expect(bedPanel.locator('.alt-table tbody tr')).toHaveCount(10);
 });
 
 test('แถบเครื่องมือแดชบอร์ดรวมปุ่มส่งออกในเมนู และเลือกช่วงเวลาได้', async ({ page }) => {
@@ -292,7 +285,7 @@ test('หน้าหลักไม่มี accessibility violation ระด�
   await expect(page.getByRole('button', { name: 'พิมพ์ / บันทึก PDF' })).toBeVisible();
 });
 
-test('คลิกส่วนกราฟในแดชบอร์ดเปิดตารางอ้างอิงตรงจุดพร้อมไฮไลท์ชีต Excel', async ({ page }) => {
+test('คลิกส่วนกราฟในแดชบอร์ดเปิดตารางอ้างอิงพร้อมไฮไลต์เซลล์', async ({ page }) => {
   await login(page, 'nurse3');
   await page.goto('/?page=dashboard&view=deep&from=2026-01&to=2026-10');
   await page.waitForLoadState('networkidle');
@@ -300,34 +293,33 @@ test('คลิกส่วนกราฟในแดชบอร์ดเป�
   const bedPanel = page.locator('section.panel').filter({ hasText: 'องค์ประกอบวันนอนรายเดือน' });
   await bedPanel.locator('.stacked [role="button"][aria-label*="ICU"]').first().click();
   await expect(page.locator('.data-subtitle')).toContainText('ICU');
-  await expect(page.locator('.sheet-cell-target')).toHaveCount(1);
+  await expect(page.locator('.ref-cell-selected button[aria-pressed="true"]')).toBeVisible();
   await page.locator('.modal-head .icon-btn').click();
 
   const admissionPanel = page.locator('section.panel').filter({ hasText: 'เปรียบเทียบรับใหม่กับจำหน่ายรายหอผู้ป่วย' });
   await admissionPanel.locator('.grouped [role="button"][aria-label*="W.6"][aria-label*="จำหน่าย"]').first().click();
   await expect(page.locator('.modal')).toBeVisible();
   await expect(page.locator('.data-subtitle')).toContainText('จำหน่าย');
-  await expect(page.locator('.sheet-table tr.sheet-row-highlight')).toContainText('ผู้ป่วยจำหน่าย');
-  await expect(page.locator('.sheet-cell-target')).toHaveCount(1);
+  await expect(page.locator('.ref-cell-selected button[aria-pressed="true"]')).toBeVisible();
+  await expect(page.locator('.ref-cell-detail')).toContainText('ชีตต้นทาง');
   await page.locator('.modal-head .icon-btn').click();
 
-  const waterfall = page.locator('.waterfall [role="button"][aria-label^="W.5:"]').first();
-  await waterfall.click();
+  await bedPanel.locator('.stacked [role="button"][aria-label*="W.5"]').first().click();
   await expect(page.locator('.data-subtitle')).toContainText('W.5');
-  await expect(page.locator('.sheet-cell-target').first()).toBeVisible();
+  await expect(page.locator('.ref-cell-selected button[aria-pressed="true"]')).toBeVisible();
   await page.locator('.modal-head .icon-btn').click();
 
   const ipdPanel = page.locator('section.panel').filter({ hasText: 'ผู้ป่วยในและการใช้เตียง' });
   await ipdPanel.locator('.donut-slice').first().click();
   await expect(page.locator('.modal')).toBeVisible();
-  await expect(page.locator('.sheet-cell-target').first()).toBeVisible();
+  await expect(page.locator('.ref-cell-selected button[aria-pressed="true"]')).toBeVisible();
   await page.locator('.modal-head .icon-btn').click();
 
   await page.goto('/?page=dashboard&view=ops&from=2026-01&to=2026-10');
   await page.waitForLoadState('networkidle');
   const opdPanel = page.locator('section.panel').filter({ hasText: 'ผู้ป่วยนอกและอัตราสำคัญ' });
   await opdPanel.locator('.bar-row').filter({ hasText: 'อายุรกรรมทางเดินอาหาร' }).click();
-  await expect(page.locator('.sheet-cell-target')).toHaveCount(1);
+  await expect(page.locator('.ref-cell-selected button[aria-pressed="true"]')).toBeVisible();
   await page.locator('.modal-head .icon-btn').click();
   await expect(opdPanel.locator('.bar-row.selected')).toHaveCount(1);
 
@@ -338,10 +330,11 @@ test('คลิกส่วนกราฟในแดชบอร์ดเป�
   const switcher = page.locator('.data-unit-switcher');
   await expect(switcher.getByRole('button')).toHaveCount(3);
   await switcher.getByRole('button', { name: 'W.6', exact: true }).click();
+  await expect(switcher.getByRole('button', { name: 'W.6', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.data-subtitle')).toContainText('W.6');
 });
 
-test('คลิกองค์ประกอบกราฟใน Builder เปิดตารางอ้างอิงตรงชิ้นและไฮไลท์', async ({ page }) => {
+test('คลิกองค์ประกอบกราฟใน Builder เปิดตารางอ้างอิงพร้อมไฮไลต์เซลล์', async ({ page }) => {
   await login(page, 'nurse3');
   await page.goto('/?page=builder');
   await page.waitForLoadState('networkidle');
@@ -361,7 +354,7 @@ test('คลิกองค์ประกอบกราฟใน Builder เ�
   const stackedWidget = page.locator('.builder-widget').filter({ has: page.locator('.stacked') }).last();
   await stackedWidget.locator('.stacked [role="button"][aria-label*="ICU"]').first().click();
   await expect(page.locator('.data-subtitle')).toContainText('ICU');
-  await expect(page.locator('.sheet-cell-target')).toHaveCount(1);
+  await expect(page.locator('.ref-cell-selected button[aria-pressed="true"]')).toBeVisible();
   await page.locator('.modal-head .icon-btn').click();
 
   await addWidget('grouped', 58);
@@ -482,7 +475,7 @@ test('บันทึกในหน้า Entry แล้วตารางข�
   await expect(matrix.getByRole('button', { name: '137', exact: true })).toHaveCount(0);
 
   // ไปหน้า Entry ผ่านเมนู (ไม่ reload หน้า แคชเดิมจึงยังอยู่)
-  await page.getByRole('button', { name: 'กรอกข้อมูล', exact: true }).click();
+  await page.getByRole('button', { name: 'บันทึกข้อมูลรายเดือน', exact: true }).click();
   await expect(page.getByLabel('เดือน')).toBeVisible();
   await page.getByLabel('ปีข้อมูล').selectOption('2026');
   await page.getByLabel('เดือน').selectOption('11');
@@ -511,10 +504,117 @@ test('ล็อกงวดในหน้า Entry แล้วหน้า Ent
   await expect(page.getByText('ล็อกงวดแล้ว')).toBeVisible();
 
   // ออกจากหน้าแล้วกลับผ่านเมนูภายใน 60 วินาที (TTL ของ /api/periods)
-  await page.getByRole('button', { name: 'แดชบอร์ด', exact: true }).click();
+  await page.getByRole('button', { name: 'แดชบอร์ดภาพรวม', exact: true }).click();
   await expect(page.locator('.main .page')).toBeVisible();
-  await page.getByRole('button', { name: 'กรอกข้อมูล', exact: true }).click();
+  await page.getByRole('button', { name: 'บันทึกข้อมูลรายเดือน', exact: true }).click();
   await expect(page.getByLabel('เดือน')).toBeVisible();
   await expect(page.getByLabel('เดือน').locator('option[value="10"]')).toContainText('ล็อก');
   await expect(page.getByText('งวดนี้ถูกล็อก')).toBeVisible();
+});
+
+test('Records ใช้ตัวกรอง metric และ status จาก URL กับตาราง', async ({ page }) => {
+  await login(page, 'nurse1');
+  const requestPromise = page.waitForRequest(
+    (req) => req.method() === 'GET' && req.url().includes('/api/records?'),
+  );
+  await page.goto('/?page=records&view=list&unit=W5&year=2026&metric=new_admit&status=ok');
+  const req = await requestPromise;
+  expect(req.url()).toContain('metric=new_admit');
+  expect(req.url()).toContain('status=ok');
+
+  const rows = page.locator('.excel-live-table tbody tr');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('รับใหม่');
+});
+
+test('Records คอลัมน์รวมแสดงจำนวนเดือนที่ครอบคลุม', async ({ page }) => {
+  await login(page, 'nurse1');
+  await page.goto('/?page=records&view=list&unit=W5&year=2026&metric=new_admit');
+  const row = page.locator('.excel-live-table tbody tr').filter({ hasText: 'รับใหม่' });
+  await expect(row).toHaveCount(1);
+  await expect(row.locator('.matrix-total')).toContainText('/12 เดือน');
+});
+
+test('Records มุมมองรายการข้อมูลรวมตัวชี้วัดที่เพิ่มผ่านเว็บ', async ({ page }) => {
+  await login(page, 'nurse3');
+  const saved = await page.request.put('/api/entries', {
+    data: {
+      period: '2026-10',
+      unit: 'W5',
+      confirmWarnings: true,
+      reason: 'เพิ่มตัวชี้วัดผ่านเว็บ',
+      values: [{ metric: 'opd1_surgery', value: 7, flag: 'ok' }],
+    },
+  });
+  expect(saved.status()).toBe(200);
+
+  await page.goto('/?page=records&view=list&unit=W5&year=2026');
+  const row = page.locator('.excel-live-table tbody tr').filter({ hasText: 'ศัลยกรรม (OPD 1)' });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('7');
+});
+
+test('Records modal รายละเอียดแสดงประวัติการแก้ไข', async ({ page }) => {
+  await login(page, 'nurse1');
+  const beforeRes = await page.request.get('/api/entries?period=2026-11&unit=W5');
+  expect(beforeRes.status()).toBe(200);
+  const before = (await beforeRes.json()) as { values: { metric: string; value: number | null; version: number }[] };
+  const target = before.values.find((v) => v.metric === 'new_admit');
+  const saved = await page.request.put('/api/entries', {
+    data: {
+      period: '2026-11',
+      unit: 'W5',
+      confirmWarnings: true,
+      reason: 'ทดสอบบันทึกประวัติ',
+      values: [
+        {
+          metric: 'new_admit',
+          value: (target?.value ?? 10) + 1,
+          flag: 'ok',
+          ...(target ? { version: target.version } : {}),
+        },
+      ],
+    },
+  });
+  expect(saved.status()).toBe(200);
+
+  await page.goto('/?page=records&view=matrix&unit=W5&year=2026&metric=new_admit');
+  const row = page.locator('.matrix-table tbody tr').filter({ hasText: 'รับใหม่' });
+  await row.locator('td.matrix-cell button').nth(10).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('ทดสอบบันทึกประวัติ');
+});
+
+test('Records ออฟไลน์ใช้ไฟล์สำรอง แจ้งข้อมูลเว็บ และส่งออก CSV ได้', async ({ page }) => {
+  await login(page, 'nurse1');
+  await page.route(/\/api\/records(\?|$)/, (route) => route.abort());
+  let historyRequests = 0;
+  await page.route(/\/api\/entries\/history/, (route) => {
+    historyRequests += 1;
+    return route.abort();
+  });
+
+  await page.goto('/?page=records&view=matrix&unit=W5&year=2026');
+  await expect(page.getByText('แสดงข้อมูลจากไฟล์สำรองในเครื่อง')).toBeVisible();
+
+  await page.getByLabel('แหล่งข้อมูล').selectOption('web');
+  await expect(page.getByText('ออฟไลน์: ไม่มีข้อมูลที่กรอกในเว็บ', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'ส่งออก CSV' }).click();
+  await expect(page.getByText('ออฟไลน์: ไม่มีข้อมูลที่กรอกในเว็บให้ส่งออก', { exact: true })).toBeVisible();
+
+  await page.getByLabel('แหล่งข้อมูล').selectOption('all');
+  await expect(page.getByText('แสดงข้อมูลจากไฟล์สำรองในเครื่อง')).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'ส่งออก CSV' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.csv$/);
+
+  const row = page.locator('.matrix-table tbody tr').filter({ hasText: 'รับใหม่' });
+  await row.locator('td.matrix-cell button:not([disabled])').first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ จึงดูประวัติไม่ได้');
+  expect(historyRequests).toBe(0);
 });

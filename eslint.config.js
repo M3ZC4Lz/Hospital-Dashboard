@@ -17,7 +17,7 @@ export default tseslint.config(
   },
   {
     // API server + สคริปต์ CLI รันบน Node ไม่ใช่เบราว์เซอร์
-    files: ['server/**/*.mjs', 'scripts/**/*.mjs'],
+    files: ['apps/backend/src/**/*.mjs', 'scripts/**/*.mjs'],
     extends: [js.configs.recommended],
     languageOptions: { globals: { ...globals.node } },
   },

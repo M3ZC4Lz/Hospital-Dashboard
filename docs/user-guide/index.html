@@ -1,838 +1,288 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="th">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>คู่มือการใช้งาน — แดชบอร์ดฝ่ายการพยาบาล</title>
-<script>
-try {
-  var savedTheme = localStorage.getItem('guide-theme');
-  if (savedTheme === 'dark' || savedTheme === 'light') document.documentElement.setAttribute('data-theme', savedTheme);
-} catch (e) {}
-</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>คู่มือการใช้งาน | แดชบอร์ดฝ่ายการพยาบาล</title>
 <style>
-  :root {
-    --teal: #0f766e;
-    --teal-dark: #0b5c4d;
-    --teal-soft: #e6f4ea;
-    --amber: #b45309;
-    --bg: #f0f2f5;
-    --card: #ffffff;
-    --ink: #1f2937;
-    --muted: #6b7280;
-    --line: #e5e7eb;
-    --soft: #f9fafb;
-    --code-bg: #f3f4f6;
-    --kbd-bg: #e5e7eb;
-    --kbd-line: #d1d5db;
-    --note-bg: #fff7ed;
-    --note-line: #fed7aa;
-    --note-ink: #7c2d12;
-    --img-bg: #f8fafc;
-    --topbar: rgba(255, 255, 255, .92);
-    --doc-size: 16px;
-  }
-  html[data-theme="dark"] {
-    --teal: #2dd4bf;
-    --teal-dark: #5eead4;
-    --teal-soft: #134e4a;
-    --amber: #fbbf24;
-    --bg: #0b1220;
-    --card: #111c2e;
-    --ink: #e2e8f0;
-    --muted: #94a3b8;
-    --line: #243247;
-    --soft: #0f1a2b;
-    --code-bg: #1e293b;
-    --kbd-bg: #1e293b;
-    --kbd-line: #334155;
-    --note-bg: #2a1c0c;
-    --note-line: #7c3a12;
-    --note-ink: #fed7aa;
-    --img-bg: #0f1a2b;
-    --topbar: rgba(11, 18, 32, .92);
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0;
-    font-family: "Sarabun", "Noto Sans Thai", "Segoe UI", Tahoma, sans-serif;
-    color: var(--ink);
-    background: var(--bg);
-    line-height: 1.65;
-    font-size: var(--doc-size);
-  }
-  [hidden] { display: none !important; }
-  .progress { position: fixed; top: 0; left: 0; height: 3px; width: 0; background: linear-gradient(90deg, var(--teal), #22c55e); z-index: 95; transition: width .1s linear; }
-  .topbar { position: fixed; top: 3px; left: 0; right: 0; z-index: 90; background: var(--topbar); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
-  .topbar-inner { max-width: 1100px; margin: 0 auto; padding: 8px 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .brand { font-weight: 700; color: var(--teal-dark); font-size: 15px; white-space: nowrap; margin-right: auto; }
-  .search-box { position: relative; flex: 1 1 220px; max-width: 340px; min-width: 150px; }
-  .search-box input { width: 100%; padding: 8px 30px 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font: inherit; font-size: 14px; outline: none; }
-  .search-box input:focus { border-color: var(--teal); box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 20%, transparent); }
-  .search-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--muted); font-size: 18px; cursor: pointer; line-height: 1; padding: 2px 6px; display: none; }
-  .search-clear.show { display: block; }
-  .search-status { font-size: 12px; color: var(--muted); white-space: nowrap; }
-  .tool-group { display: flex; gap: 4px; align-items: center; }
-  .tool-btn { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; min-height: 34px; white-space: nowrap; }
-  .tool-btn:hover { border-color: var(--teal); color: var(--teal-dark); }
-  .tool-btn:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
-  .page { max-width: 1100px; margin: 0 auto; padding: 78px 20px 80px; }
-  h1 { font-size: 28px; color: var(--teal-dark); margin: 0 0 8px; }
-  h2 { font-size: 22px; color: var(--teal-dark); margin: 32px 0 12px; padding-top: 8px; border-top: 2px solid var(--teal-soft); }
-  h3 { font-size: 17px; color: var(--ink); margin: 18px 0 6px; }
-  p { margin: 8px 0; }
-  a { color: var(--teal); }
-  section { scroll-margin-top: 80px; }
-  .cover { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px; margin-bottom: 24px; }
-  .cover h1 { font-size: 32px; }
-  .cover .sub { color: var(--muted); margin: 4px 0 14px; }
-  .cover .meta { display: flex; flex-wrap: wrap; gap: 8px; }
-  .cover .meta span { background: var(--teal-soft); color: var(--teal-dark); padding: 4px 10px; border-radius: 999px; font-size: 13px; }
-  .note { background: var(--note-bg); border: 1px solid var(--note-line); color: var(--note-ink); padding: 12px 14px; border-radius: 10px; margin: 14px 0; font-size: 14px; }
-  .note strong { color: var(--note-ink); }
-  .note.info { background: var(--teal-soft); border-color: var(--teal); color: var(--ink); }
-  .note.info strong { color: var(--teal-dark); }
-  .toc { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 24px; margin-bottom: 24px; }
-  .toc h2 { margin-top: 0; border-top: none; padding-top: 0; }
-  .toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 32px; }
-  .toc li { margin: 4px 0; break-inside: avoid; }
-  .toc a { text-decoration: none; }
-  .toc a:hover { text-decoration: underline; }
-  .toc a.active { color: var(--teal-dark); font-weight: 700; text-decoration: underline; }
-  .no-results { background: var(--card); border: 1px dashed var(--line); padding: 18px; border-radius: 12px; text-align: center; color: var(--muted); }
-  figure { margin: 16px auto 22px; max-width: 820px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-  figure img { display: block; width: auto; max-width: 100%; max-height: 420px; height: auto; margin: 0 auto; background: var(--img-bg); cursor: zoom-in; }
-  figure img:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
-  .grid2 figure img { max-height: 240px; }
-  figure.phone-shot { max-width: 420px; }
-  figure.phone-shot img { max-height: 460px; }
-  figcaption { padding: 10px 14px; font-size: 13px; color: var(--muted); background: var(--soft); border-top: 1px solid var(--line); }
-  h2 .anchor-btn { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; margin-left: 6px; padding: 2px 6px; border-radius: 6px; vertical-align: middle; opacity: .55; }
-  h2 .anchor-btn:hover { opacity: 1; color: var(--teal); background: var(--teal-soft); }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  .grid2 figure { margin: 0; }
-  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 14px; background: var(--card); border-radius: 8px; overflow: hidden; }
-  th, td { border: 1px solid var(--line); padding: 8px 10px; vertical-align: top; }
-  th { background: var(--teal-soft); color: var(--teal-dark); font-weight: 700; text-align: left; }
-  td { background: var(--card); }
-  ul, ol.steps { padding-left: 22px; }
-  ol.steps li { margin: 6px 0; }
-  .kv { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; margin: 8px 0; }
-  .kv b { color: var(--teal-dark); }
-  code { font-family: "Consolas", "SFMono-Regular", monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
-  .badge { display: inline-block; background: var(--teal-soft); color: var(--teal-dark); padding: 2px 8px; border-radius: 999px; font-size: 12px; margin: 2px 2px 0 0; }
-  .kbd { font-family: "Consolas", monospace; background: var(--kbd-bg); border: 1px solid var(--kbd-line); border-radius: 4px; padding: 1px 6px; font-size: 12px; }
-  .section { margin-bottom: 20px; }
-  .small { font-size: 13px; color: var(--muted); }
-  .lightbox { position: fixed; inset: 0; z-index: 200; background: rgba(5, 10, 20, .9); display: none; flex-direction: column; align-items: center; justify-content: center; padding: 16px; gap: 10px; }
-  .lightbox.open { display: flex; }
-  .lightbox img { max-width: 96vw; max-height: 78vh; object-fit: contain; border-radius: 8px; background: #fff; box-shadow: 0 20px 50px rgba(0, 0, 0, .4); }
-  .lightbox-cap { color: #e5e7eb; font-size: 13px; text-align: center; max-width: 760px; margin: 0; }
-  .lightbox-count { color: #9ca3af; font-size: 12px; margin: 0; }
-  .lightbox-btn { position: fixed; top: 50%; transform: translateY(-50%); border: 0; background: rgba(255, 255, 255, .12); color: #fff; font-size: 26px; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; }
-  .lightbox-btn:hover { background: rgba(255, 255, 255, .25); }
-  .lightbox-btn.prev { left: 12px; }
-  .lightbox-btn.next { right: 12px; }
-  .lightbox-close { position: fixed; top: 14px; right: 14px; border: 0; background: rgba(255, 255, 255, .15); color: #fff; font-size: 22px; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; }
-  .back-top { position: fixed; right: 16px; bottom: 18px; z-index: 70; width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--teal-dark); font-size: 18px; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, .15); display: none; }
-  .back-top.show { display: block; }
-  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(16px); background: #111827; color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 13px; z-index: 210; opacity: 0; pointer-events: none; transition: all .2s; }
-  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-  @media (max-width: 900px) {
-    .page { padding: 78px 16px 72px; }
-    figure img { max-height: 260px; }
-    .grid2 figure img { max-height: 190px; }
-    figure.phone-shot img { max-height: 320px; }
-    h1 { font-size: 24px; }
-    .cover h1 { font-size: 26px; }
-    h2 { font-size: 20px; }
-  }
-  @media (max-width: 640px) {
-    body { line-height: 1.6; }
-    .page { padding: 112px 10px 64px; }
-    .topbar-inner { padding: 6px 10px; gap: 6px; }
-    .brand { font-size: 13px; }
-    .search-box { order: 5; flex-basis: 100%; max-width: none; }
-    .search-status { order: 6; }
-    .tool-btn { padding: 5px 8px; font-size: 12px; min-height: 32px; }
-    h1 { font-size: 21px; }
-    .cover { padding: 18px 16px; border-radius: 12px; }
-    .cover h1 { font-size: 22px; }
-    h2 { font-size: 18px; margin: 22px 0 10px; }
-    h3 { font-size: 16px; }
-    .note { font-size: 13px; }
-    .toc { padding: 16px; }
-    .toc ol { columns: 1; }
-    figure { margin: 12px auto 18px; border-radius: 10px; }
-    figure img { max-height: 170px; padding: 4px; }
-    .grid2 { gap: 10px; grid-template-columns: 1fr; }
-    .grid2 figure img { max-height: 150px; }
-    figure.phone-shot img { max-height: 300px; }
-    figcaption { padding: 8px 10px; font-size: 12px; line-height: 1.5; }
-    table { font-size: 13px; }
-    th, td { padding: 6px 8px; }
-    .table-scroll { border: 1px solid var(--line); border-radius: 8px; margin: 10px 0 16px; }
-    .table-scroll table { margin: 0; border: 0; min-width: 520px; }
-    .kv { grid-template-columns: 1fr; gap: 2px 0; }
-    .kv span { margin-bottom: 8px; }
-    section { scroll-margin-top: 124px; }
-  }
+:root{--bg:#f4f7f8;--paper:#fff;--ink:#1e293b;--muted:#475569;--line:#dce5e8;--teal:#0f766e;--deep:#115e59;--soft:#e6f4ef}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:78px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Sarabun,"Noto Sans Thai","Segoe UI",Tahoma,sans-serif}
+button,input{font:inherit}button,a{touch-action:manipulation}a{color:var(--teal)}button{cursor:pointer}
+:focus-visible{outline:3px solid #0d9488;outline-offset:3px}
+.bar{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--line)}
+.bar-inner{max-width:1600px;margin:auto;display:flex;align-items:center;gap:14px;padding:12px 24px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--deep);font-weight:700;text-decoration:none;white-space:nowrap}
+.mark{display:grid;place-items:center;width:36px;height:36px;border:1px solid #b7e3d9;background:var(--soft);border-radius:10px;font-size:25px;line-height:1}
+.search{margin-left:auto;min-width:0;width:min(340px,35vw);padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
+.action{display:inline-block;padding:8px 13px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--deep);text-decoration:none;font-weight:600;white-space:nowrap}
+.layout{max-width:1600px;margin:auto;display:grid;grid-template-columns:260px minmax(0,1fr);gap:28px;padding:24px}
+.side{position:sticky;top:82px;align-self:start;max-height:calc(100vh - 105px);overflow:auto;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px}
+.side h2{font-size:16px;margin:0 0 10px;color:var(--deep)}.side a{display:block;padding:7px 10px;border-radius:7px;text-decoration:none;color:var(--muted);font-size:14px}
+.side a:hover,.side a.active{background:var(--soft);color:var(--deep);font-weight:600}
+.side details summary{cursor:pointer;font-weight:600;color:var(--deep)}
+main{min-width:0}.cover{background:var(--deep);color:white;border-radius:18px;padding:clamp(22px,4vw,48px);margin-bottom:20px}
+.cover h1{font-size:clamp(26px,3.3vw,44px);line-height:1.3;margin:0 0 8px}.cover p{margin:4px 0;color:#d9efeb;max-width:760px}
+.cover .tag{display:inline-block;margin-top:14px;padding:4px 12px;background:#ffffff20;border:1px solid #ffffff45;border-radius:999px;font-size:13px}
+.notice{padding:12px 16px;border-left:4px solid var(--teal);background:var(--soft);border-radius:8px;margin:0 0 20px;color:var(--deep);font-size:14px}
+section{scroll-margin-top:82px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.2vw,28px);margin:0 0 18px}
+section h2{display:flex;align-items:baseline;gap:10px;font-size:clamp(20px,2vw,26px);line-height:1.4;margin:0 0 10px;color:var(--deep)}
+.num{font-size:14px;color:var(--teal);font-weight:700;min-width:26px}
+section p{margin:8px 0}section ol,section ul{padding-left:24px;margin:10px 0}li{margin:4px 0}
+.guide-steps{margin:16px 0;padding:16px 20px;background:var(--bg);border:1px solid var(--line);border-radius:12px}
+.guide-steps h3{margin:0 0 8px;color:var(--deep);font-size:18px}
+.guide-steps ol{padding-left:28px;margin:0}.guide-steps li{padding:4px 0 4px 4px;margin:0}
+.guide-steps li::marker{color:var(--teal);font-weight:700}.guide-steps strong{color:var(--deep)}
+.step-note{border-top:1px solid var(--line);padding-top:10px;color:var(--muted);font-size:14px}
+figure{margin:16px 0 4px;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:var(--bg)}
+.image-button{display:block;width:100%;border:0;background:var(--bg);padding:0;cursor:zoom-in}
+figure img{display:block;width:100%;height:auto;max-height:620px;object-fit:contain}
+figcaption{padding:9px 14px;background:var(--paper);border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:15px}th,td{border:1px solid var(--line);padding:10px 12px;text-align:left;vertical-align:top}th{background:var(--soft);color:var(--deep)}
+code{background:var(--bg);border-radius:4px;padding:1px 5px}.muted{color:var(--muted);font-size:14px}
+dialog{border:1px solid var(--line);border-radius:14px;width:min(96vw,1600px);max-width:96vw;max-height:94vh;padding:12px;background:var(--paper);color:var(--ink)}
+dialog::backdrop{background:#10252dcc}.zoom-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+dialog img{display:block;width:100%;max-height:78vh;object-fit:contain;background:var(--bg)}
+[hidden]{display:none!important}.footer{padding:10px 0 30px;color:var(--muted);font-size:13px}
+@media(max-width:850px){.layout{grid-template-columns:1fr;gap:12px;padding:14px}.side{position:static;max-height:none}.side nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.bar-inner{padding:9px 12px;gap:8px}.brand span:last-child{display:none}.search{width:auto;flex:1}.action{padding:7px 9px;font-size:13px}}
+@media(max-width:480px){.side nav{grid-template-columns:1fr}.cover{border-radius:12px}.bar .print{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{.bar,.side,dialog,.image-button:after{display:none}body{background:white;font-size:11pt}.layout{display:block;padding:0}.cover{color:var(--ink);background:var(--soft)}.cover p{color:var(--ink)}section{break-inside:auto;border:0;padding:8px}section h2,.guide-steps h3{break-after:avoid}.guide-steps li,figure{break-inside:avoid}.guide-steps{padding:10px 14px}figure img{max-height:320px}}
 </style>
 </head>
 <body>
-<div class="progress" id="progress" aria-hidden="true"></div>
-<header class="topbar" role="banner">
-  <div class="topbar-inner">
-    <span class="brand">คู่มือการใช้งาน</span>
-    <div class="search-box">
-      <input id="guideSearch" type="search" placeholder="ค้นหา เช่น คีย์ลัด, ส่งออก, ล็อกงวด" aria-label="ค้นหาในคู่มือ" autocomplete="off" />
-      <button type="button" class="search-clear" id="searchClear" aria-label="ล้างคำค้นหา">×</button>
-    </div>
-    <span class="search-status" id="searchStatus" aria-live="polite"></span>
-    <div class="tool-group">
-      <button type="button" class="tool-btn" id="fontDown" aria-label="ลดขนาดตัวอักษร" title="ลดขนาดตัวอักษร">A−</button>
-      <button type="button" class="tool-btn" id="fontUp" aria-label="เพิ่มขนาดตัวอักษร" title="เพิ่มขนาดตัวอักษร">A+</button>
-      <button type="button" class="tool-btn" id="themeBtn" aria-label="สลับโหมดมืดและสว่าง">โหมดมืด</button>
-    </div>
+<header class="bar">
+  <div class="bar-inner">
+    <a class="brand" href="#top"><span class="mark" aria-hidden="true">+</span><span>คู่มือฝ่ายการพยาบาล</span></a>
+    <input id="search" class="search" type="search" placeholder="ค้นหาในคู่มือ" aria-label="ค้นหาในคู่มือ">
+    <button class="action print" type="button" id="print">พิมพ์คู่มือ</button>
+    <a class="action print" href="manual.pdf" download>ดาวน์โหลด PDF</a>
+    <a class="action" href="../">กลับเว็บไซต์</a>
   </div>
 </header>
-<div class="page">
+<div class="layout" id="top">
+  <aside class="side">
+    <details open>
+      <summary>สารบัญ</summary>
+      <nav id="contents" aria-label="สารบัญคู่มือ"></nav>
+    </details>
+  </aside>
+  <main>
+    <header class="cover">
+      <h1>คู่มือการใช้งานแดชบอร์ดฝ่ายการพยาบาล</h1>
+      <p>โรงพยาบาลมิตรภาพสามัคคี</p>
+      <p>แนวทางดูตัวชี้วัด บันทึกและตรวจสอบข้อมูลรายเดือน รวมถึงการเปิดตารางอ้างอิงและส่งออกข้อมูล</p>
+      <span class="tag">คู่มือพร้อมภาพหน้าจอปัจจุบัน</span>
+    </header>
+    <p class="notice">ภาพหน้าจอในคู่มือนี้มาจากโหมดข้อมูลทดสอบ ตัวเลขใช้ประกอบการสอนเท่านั้น สิทธิ์และข้อมูลที่เห็นจริงขึ้นอยู่กับบัญชีและฐานข้อมูลของโรงพยาบาล</p>
+    <p id="empty" class="notice" hidden>ไม่พบหัวข้อที่ตรงกับคำค้น ลองใช้คำค้นอื่น</p>
 
-<header class="cover">
-  <h1>คู่มือการใช้งาน — แดชบอร์ดฝ่ายการพยาบาล</h1>
-  <p class="sub">โรงพยาบาลมิตรภาพสามัคคี · เว็บแดชบอร์ดสำหรับติดตามตัวชี้วัดรายเดือนของฝ่ายการพยาบาล</p>
-  <p class="sub">ข้อมูลเป็นยอดรวมระดับเดือน × หน่วยงาน × ตัวชี้วัด · ไม่มีข้อมูลผู้ป่วยรายบุคคล</p>
-  <div class="meta">
-    <span>คู่มือฉบับนี้: อธิบายทุกหน้าของเว็บ</span>
-    <span>มีรูปภาพประกอบทุกส่วน</span>
-    <span>อัปเดตล่าสุด 16 ธันวาคม 2569</span>
-    <span>ข้อมูลรุ่น v2569.1 · นำเข้า 19 พฤศจิกายน 2569</span>
-    <span>เตรียมจากชุดข้อมูลทดสอบ (sample) ไม่ใช่สถิติจริง</span>
-  </div>
-</header>
-
-<div class="note">
-  <strong>หมายเหตุ:</strong> ภาพทั้งหมดในคู่มือนี้ถ่ายจากชุดข้อมูลทดสอบ (ข้อมูลสร้างเพื่อทดสอบระบบ ไม่ใช่สถิติจริง) เพื่อไม่เปิดเผยสถิติโรงพยาบาลจริง หน้าตาและปุ่มบนหน้าจอจริงเหมือนในภาพทุกประการ
+    <section id="s1"><h2><span class="num">01</span>เริ่มต้นใช้งาน</h2>
+      <div class="guide-steps"><h3>ขั้นตอนการใช้งาน</h3><ol>
+        <li><strong>เปิดเว็บไซต์</strong> ใช้ลิงก์ที่ฝ่ายไอทีให้ เปิดด้วยเบราว์เซอร์ แล้วรอให้หน้าโหลดเสร็จ</li>
+        <li><strong>ดูเมนู</strong> มองแถบด้านซ้าย เลือกแดชบอร์ดภาพรวมเพื่อดูตัวเลข หรือจัดการข้อมูลเพื่อเปิดตารางและบันทึกข้อมูล</li>
+        <li><strong>ตรวจสถานะ</strong> ดูแถบด้านบนว่าข้อมูลมาจากฐานข้อมูลกลางหรือไฟล์สำรอง หากเป็นไฟล์สำรองให้ใช้เพื่ออ่านข้อมูลตามสถานะที่แสดง</li>
+        <li><strong>เปลี่ยนหน้า</strong> กดชื่อเมนูที่ต้องการ รอชื่อหน้าปรากฏ แล้วตรวจตัวกรองก่อนอ่านผล</li>
+      </ol><p class="step-note">หากเมนูบางรายการไม่ปรากฏ ให้ตรวจบทบาทบัญชีและติดต่อผู้รับผิดชอบระบบ</p></div>
+      <p>เมนูด้านซ้ายแบ่งเป็นภาพรวม จัดการข้อมูล และจัดการระบบ เลือกเมนูเพื่อเปิดหน้าที่ต้องการ บนมือถือให้เปิดเมนูนำทางก่อน</p>
+      <figure><img src="images/dashboard.png" alt="หน้าแดชบอร์ดพร้อมเมนูและการ์ดตัวชี้วัด"><figcaption>แดชบอร์ดภาพรวมและตัวกรองด้านบน</figcaption></figure>
+    </section>
+    <section id="s2"><h2><span class="num">02</span>เข้าสู่ระบบและสิทธิ์</h2>
+      <div class="guide-steps"><h3>ขั้นตอนการใช้งาน</h3><ol>
+        <li><strong>เข้าสู่ระบบ</strong> ที่หน้าเข้าสู่ระบบ กรอกชื่อผู้ใช้และรหัสผ่านของตนเอง แล้วกดเข้าสู่ระบบ</li>
+        <li><strong>ตรวจบัญชี</strong> ดูชื่อบัญชีและบทบาทที่แถบด้านบน เพื่อยืนยันว่าใช้งานด้วยบัญชีที่ถูกต้อง</li>
+        <li><strong>เลือกงานตามบทบาท</strong> ผู้บริหารใช้ดูภาพรวม พยาบาลใช้บันทึกหน่วยงานที่ได้รับมอบหมาย ผู้รับผิดชอบข้อมูลตรวจสอบรายการตามสิทธิ์</li>
+        <li><strong>จบการใช้งาน</strong> กดชื่อบัญชีด้านบน แล้วเลือกออกจากระบบ โดยเฉพาะเมื่อใช้เครื่องร่วมกัน</li>
+      </ol><p class="step-note">หากเข้าสู่ระบบไม่ได้ ให้ตรวจข้อความที่ปรากฏและติดต่อผู้ดูแลระบบ ไม่ส่งรหัสผ่านให้ผู้อื่น</p></div>
+      <p>เข้าสู่ระบบด้วยบัญชีที่ผู้ดูแลจัดให้ เมนูและข้อมูลที่แก้ไขได้ขึ้นอยู่กับสิทธิ์ของบัญชี</p>
+      <div class="table-wrap"><table><thead><tr><th>บทบาท</th><th>การใช้งานโดยทั่วไป</th></tr></thead><tbody>
+      <tr><td>ผู้บริหาร</td><td>ดูภาพรวมและรายงานตามขอบเขตที่ได้รับสิทธิ์</td></tr>
+      <tr><td>พยาบาลวิชาชีพ</td><td>ดูข้อมูลและบันทึกข้อมูลของหน่วยงานที่ได้รับมอบหมาย</td></tr>
+      <tr><td>ผู้รับผิดชอบข้อมูล</td><td>ตรวจสอบข้อมูลและจัดการบัญชีตามสิทธิ์ที่ระบบกำหนด</td></tr>
+      </tbody></table></div>
+      <p class="muted">ใช้เมนูบัญชีเพื่อเปลี่ยนรหัสผ่านหรือออกจากระบบเมื่อใช้งานบนเครื่องร่วมกัน</p>
+    </section>
+    <section id="s3"><h2><span class="num">03</span>เลือกช่วงเวลาและตัวกรอง</h2>
+      <div class="guide-steps"><h3>ขั้นตอนการใช้งาน</h3><ol>
+        <li><strong>เปิดตัวเลือก</strong> กดปุ่มช่วงเวลาที่มีไอคอนปฏิทินด้านบนของแดชบอร์ด</li>
+        <li><strong>เลือกช่วงด่วน</strong> เลือกเดือนล่าสุด 3 เดือน 6 เดือน 12 เดือน ปีปฏิทิน หรือปีงบประมาณตามที่ต้องการ</li>
+        <li><strong>กำหนดเอง</strong> เลือกตั้งแต่เดือนและถึงเดือน ตรวจว่าเดือนสิ้นสุดไม่ก่อนเดือนเริ่มต้น</li>
+        <li><strong>ใช้ตัวกรอง</strong> กดใช้ช่วงเวลา แล้วเลือกหมวดและหน่วยงาน ตรวจชื่อช่วงเวลาบนหน้าก่อนอ่านการ์ด</li>
+        <li><strong>คืนค่า</strong> กดล้างตัวกรองเมื่อต้องการกลับไปดูภาพรวม ตรวจช่วงเวลาอีกครั้งหลังคืนค่า</li>
+      </ol><p class="step-note">ปีงบประมาณไทยเริ่มตุลาคมและสิ้นสุดกันยายน ช่วงที่เลือกอาจมีเดือนที่ยังไม่มีข้อมูล</p></div>
+      <figure><img src="images/dashboard-toolbar-range.png" alt="หน้าต่างเลือกช่วงเวลา"><figcaption>ตัวเลือกช่วงเวลาและการกำหนดเดือนเอง</figcaption></figure>
+    </section>
+    <section id="s4"><h2><span class="num">04</span>แดชบอร์ดและตารางอ้างอิง</h2>
+      <div class="guide-steps"><h3>ขั้นตอนการใช้งาน</h3><ol>
+        <li><strong>อ่านการ์ด</strong> ดูชื่อ ตัวเลข หน่วย และข้อความช่วงเวลาของแต่ละการ์ด บางรายการแสดงงวดล่าสุด บางรายการเป็นยอดรวมช่วงเวลา</li>
+        <li><strong>ดูกราฟ</strong> เลือกตัวชี้วัดหรือหน่วยงานในกราฟ ใช้ตัวเลือกกราฟและตารางเพื่อสลับรูปแบบการดู</li>
+        <li><strong>เปิดอ้างอิง</strong> กดการ์ด จุดกราฟ หรือรายการที่กดได้ หน้าต่างตารางอ้างอิงจะเปิดขึ้น</li>
+        <li><strong>ตรวจยอด</strong> ตรวจชื่อหน่วยงานและงวด ดูยอดรวมและจำนวนเดือนที่มีข้อมูล หากมีตัวเลือกไฮไลต์ ให้เปิดเพื่อดูเซลล์ที่รวมยอด</li>
+        <li><strong>ตรวจเซลล์</strong> กดเซลล์ที่ต้องการ อ่านค่า สถานะ และชีตต้นทางด้านล่าง เปิดที่มาและนิยามของข้อมูลเพื่อดูวิธีรวมยอด</li>
+        <li><strong>ส่งออก</strong> กดคัดลอกตารางไป Excel แล้ววางในไฟล์ที่ต้องการ หรือใช้ส่งออก CSV และคัดลอกลิงก์ตาราง</li>
+        <li><strong>ปิดหน้าต่าง</strong> กดปิดหรือปุ่มปิดมุมขวาบนเพื่อกลับแดชบอร์ด</li>
+      </ol><p class="step-note">หากตัวเลขไม่ตรง ให้ตรวจงวด หน่วย และรายการที่รวมก่อนแจ้งผู้รับผิดชอบข้อมูล</p></div>
+      <p>การ์ดแสดงตัวชี้วัดตามช่วงเวลาที่เลือก กดการ์ด จุดกราฟ หรือรายการที่กดได้เพื่อเปิดข้อมูลอ้างอิง</p>
+      <figure><img src="images/data-table-modal.png" alt="หน้าต่างตารางอ้างอิงข้อมูล"><figcaption>ตารางอ้างอิงรายเดือนพร้อมยอดรวมและรายละเอียดเซลล์</figcaption></figure>
+    </section>
+    <section id="s5"><h2><span class="num">05</span>รายงานสรุป</h2>
+      <div class="guide-steps"><h3>ขั้นตอนการใช้งาน</h3><ol>
+        <li><strong>เปิดรายงาน</strong> เลือกเมนูรายงานสรุป แล้วดูหัวหน้าว่าเป็นรายงานสรุปฝ่ายการพยาบาล</li>
+        <li><strong>เลือกงวด</strong> เลือกงวดรายงานจากรายการเดือน หรือใช้ช่วงด่วนปีงบประมาณที่แสดง</li>
+        <li><strong>อ่านตาราง</strong> ตรวจตัวชี้วัด หน่วยงาน หน่วย และค่าของงวดที่เลือก</li>
+        <li><strong>ตรวจเปรียบเทียบ</strong> ดูคอลัมน์เทียบเดือนก่อนและยอดสะสม หากมีจำนวนเดือนในวงเล็บให้อ่านความครอบคลุมประกอบ</li>
+        <li><strong>พิมพ์</strong> กดพิมพ์ / บันทึก PDF ตรวจตัวอย่างก่อนพิมพ์ เลือกเครื่องพิมพ์หรือบันทึกเป็น PDF แล้วจึงบันทึก</li>
+      </ol><p class="step-note">เครื่องหมายขีดอาจหมายถึงคำนวณเปรียบเทียบไม่ได้หรือตัวชี้วัดนั้นไม่อนุญาตให้รวมข้ามเดือน</p></div>
+      <p>เปิดรายงานสรุปเพื่อดูรายงานตามช่วงเวลาที่เลือก ตรวจช่วงเวลาและหน่วยงานก่อนพิมพ์หรือบันทึก PDF</p>
+      <figure><img src="images/report.png" alt="หน้ารายงานสรุป"><figcaption>หน้ารายงานสรุปฝ่ายการพยาบาล</figcaption></figure>
+    </section>
+    <section id="s6"><h2><span class="num">06</span>บันทึกข้อมูลรายเดือน</h2>
+      <div class="guide-steps"><h3>ขั้นตอนการใช้งาน</h3><ol>
+        <li><strong>เลือกงวด</strong> เปิดบันทึกข้อมูลรายเดือน เลือกปีข้อมูล เดือน และหน่วยงานที่ได้รับมอบหมาย</li>
+        <li><strong>ตรวจสิทธิ์และการเชื่อมต่อ</strong> ดูสถานะเชื่อมต่อเซิร์ฟเวอร์ หากเป็นโหมดอ่านอย่างเดียวหรืองวดถูกล็อก ให้อ่านข้อความแจ้งก่อนกรอก</li>
+        <li><strong>กรอกค่า</strong> ในแท็บกรอกข้อมูล ดูชื่อตัวชี้วัดและหน่วย กรอกตัวเลขในช่องที่มีสถานะรับค่า</li>
+        <li><strong>ระบุสถานะ</strong> ถ้าไม่มีค่ารายงาน ให้เลือกสถานะที่ตรงกับข้อเท็จจริงในรายการข้างช่อง อย่าใช้ศูนย์แทนข้อมูลที่ยังไม่มา</li>
+        <li><strong>ตรวจร่าง</strong> ตรวจความครบถ้วนและคำเตือน ปุ่มคัดลอกค่าเดือนก่อนเติมเฉพาะช่องว่าง หากใช้ให้ตรวจทุกค่ากับรายงานต้นทาง</li>
+        <li><strong>บันทึก</strong> กดบันทึกและเผยแพร่ หากมีคำเตือนให้อ่านและตรวจต้นทางก่อนกดยืนยันและบันทึก</li>
+        <li><strong>ตรวจผล</strong> รอข้อความบันทึกสำเร็จ แล้วเปิดตารางข้อมูลเลือกหน่วยงานและงวดเดิมเพื่อตรวจค่า</li>
+        <li><strong>ติดตาม</strong> เปิดภาพรวมการกรอกเพื่อดูจำนวนที่กรอกแล้วและที่ขาด ใช้ไปกรอกเพื่อกลับแบบฟอร์มของหน่วยงานนั้น</li>
+        <li><strong>ดูประวัติ</strong> เลือกแท็บประวัติและกดรีเฟรช ตรวจเวลา ค่าเดิม ค่าใหม่ และผู้แก้ไข</li>
+      </ol><p class="step-note">พยาบาลแก้ได้เฉพาะงวดที่ระบบอนุญาต หากพบร่างค้างให้ตรวจค่าก่อนบันทึกหรือกดล้างร่างเมื่อต้องการยกเลิก</p></div>
+      <p class="muted">การบันทึกต้องเชื่อมต่อเซิร์ฟเวอร์และมีสิทธิ์ ภาพตัวอย่างแสดงโหมดไฟล์สำรองที่อ่านได้อย่างเดียว</p>
+      <figure><img src="images/entry-form.png" alt="หน้าบันทึกข้อมูลรายเดือน"><figcaption>ตัวเลือกปี เดือน และหน่วยงาน</figcaption></figure>
+      <figure><img src="images/entry-status.png" alt="ภาพรวมการกรอกข้อมูล"><figcaption>แท็บภาพรวมการกรอกสำหรับติดตามความครบถ้วน</figcaption></figure>
+    </section>
+    <section id="s7"><h2><span class="num">07</span>ตารางข้อมูล</h2>
+      <div class="guide-steps"><h3>ขั้นตอนการใช้งาน</h3><ol>
+        <li><strong>เลือกมุมมอง</strong> เปิดตารางข้อมูล เลือกรายหน่วยเพื่อดูเดือนเป็นคอลัมน์ หรือรายการข้อมูลเพื่อดูแต่ละรายการ</li>
+        <li><strong>เลือกปี</strong> กดทุกปีหรือปี พ.ศ. ที่ต้องการ รอให้ตารางโหลดเสร็จ</li>
+        <li><strong>กรองหน่วยงาน</strong> เลือกหน่วยงานจากรายการ ในมุมมองรายหน่วยเลือกทุกหน่วยงานได้</li>
+        <li><strong>กรองแหล่งข้อมูล</strong> เลือกทั้งหมด กรอกในเว็บ หรือข้อมูลตั้งต้นตามที่ต้องการตรวจ</li>
+        <li><strong>ดูแถวว่าง</strong> หากต้องการดูหัวข้อที่ไม่มีค่า ให้เลือกแสดงแถวที่ไม่มีข้อมูลด้วย หรือกดแสดงข้อมูลที่มีทั้งหมดเพื่อคืนตัวกรองหลัก</li>
+        <li><strong>ตรวจรายละเอียด</strong> คลิกค่าที่เปิดได้เพื่อดูรายละเอียด ตรวจปี หน่วยงาน สถานะ และแหล่งข้อมูล</li>
+        <li><strong>ส่งออก</strong> ตรวจตัวกรองอีกครั้ง แล้วกดส่งออก CSV และเปิดไฟล์ที่ดาวน์โหลดเพื่อตรวจช่วงข้อมูล</li>
+      </ol><p class="step-note">ถ้าไม่เห็นค่าให้ลองทุกปี ทุกหน่วยงาน และทุกแหล่งข้อมูล ตรวจข้อความเชื่อมต่อด้วย</p></div>
+      <p>มุมมองรายหน่วยแสดงตัวชี้วัดตามคอลัมน์เดือน ส่วนรายการข้อมูลใช้ดูแต่ละรายการและสถานะ เลือกทุกปีหรือปีที่ต้องการ พร้อมตัวกรองหน่วยงานและแหล่งข้อมูล</p>
+      <p>กดแสดงข้อมูลที่มีทั้งหมดเพื่อคืนตัวกรองหลัก ค่า <code>—</code> หมายถึงไม่มีค่าที่แสดงในงวดนั้น ส่วน <code>0</code> เป็นค่าศูนย์ที่รายงาน</p>
+      <figure><img src="images/records-matrix.png" alt="ตารางข้อมูลรายหน่วย"><figcaption>ตารางรายหน่วยและตัวกรองปี</figcaption></figure>
+      <figure><img src="images/records-list.png" alt="รายการข้อมูล"><figcaption>มุมมองรายการข้อมูล</figcaption></figure>
+    </section>
+    <section id="s8"><h2><span class="num">08</span>ออกแบบแดชบอร์ด</h2>
+      <div class="guide-steps"><h3>ขั้นตอนการใช้งาน</h3><ol>
+        <li><strong>เปิดพื้นที่ออกแบบ</strong> เลือกออกแบบแดชบอร์ด ตรวจหน้ากระดาษและพื้นที่วางองค์ประกอบ</li>
+        <li><strong>เพิ่มองค์ประกอบ</strong> เลือกชนิดองค์ประกอบและตัวชี้วัดในแบบฟอร์ม กำหนดหน่วยงานและช่วงเวลาให้ตรงงาน</li>
+        <li><strong>กำหนดตำแหน่ง</strong> ตั้งตำแหน่งและขนาด แล้วกดเพิ่มลงแดชบอร์ด ตรวจผลบนหน้ากระดาษ</li>
+        <li><strong>ปรับรูปแบบ</strong> ลากองค์ประกอบหรือใช้เครื่องมือจัดแนว เลือกแก้ไขเพื่อปรับรายละเอียด และบันทึกการแก้ไข</li>
+        <li><strong>จัดหน้า</strong> ใช้พอดีความกว้างหรือ 100% เพื่อดูขนาด เลือกรูปแบบการจัดวางและกดจัดหน้าให้พอดีตามต้องการ</li>
+        <li><strong>แชร์หรือพิมพ์</strong> ตรวจองค์ประกอบและสถานะบันทึก แล้วกดคัดลอกลิงก์แชร์ หรือพิมพ์ / บันทึก PDF</li>
+      </ol><p class="step-note">การจัดวางอาจเก็บในเบราว์เซอร์นี้ ตรวจสถานะการบันทึกก่อนปิดหน้า การคืนค่าเริ่มต้นจะเปลี่ยนรูปแบบที่จัดไว้</p></div>
+      <p>ใช้เครื่องมือจัดวางการ์ดและปรับขนาดตามงานที่ต้องการดู ตรวจสถานะการบันทึกที่แถบด้านบน การจัดวางอาจบันทึกในเบราว์เซอร์ของเครื่องนี้</p>
+      <figure><img src="images/builder.png" alt="เครื่องมือออกแบบแดชบอร์ด"><figcaption>หน้าออกแบบและจัดวางการ์ด</figcaption></figure>
+    </section>
+    <section id="s9"><h2><span class="num">09</span>สำรวจข้อมูล</h2>
+      <div class="guide-steps"><h3>ขั้นตอนการใช้งาน</h3><ol>
+        <li><strong>ค้นหาตัวชี้วัด</strong> พิมพ์ชื่อหรือรหัสในช่องค้นหา แล้วเลือกตัวชี้วัดจากรายการ</li>
+        <li><strong>เลือกช่วงเวลา</strong> กำหนดตั้งแต่และถึง หรือเลือกช่วงด่วนปีปฏิทินหรือปีงบประมาณ</li>
+        <li><strong>เลือกหน่วยงาน</strong> กดทุกหน่วยงานหรือเลือกปุ่มหน่วยงานที่ต้องการ กดซ้ำเพื่อยกเลิกการเลือก</li>
+        <li><strong>จัดกลุ่ม</strong> เลือกจัดกลุ่ม / สรุป และเรียงตามช่วงเวลาหรือค่า ตรวจว่าชนิดการรวมยอดเหมาะกับตัวชี้วัด</li>
+        <li><strong>เลือกคอลัมน์</strong> กดชื่อคอลัมน์ที่ต้องการแสดง เช่น ช่วงเวลา ค่า หน่วย และแหล่งข้อมูล</li>
+        <li><strong>อ่านผล</strong> ดูตารางผลลัพธ์ ใช้ก่อนหน้าและถัดไปเมื่อมีหลายหน้า ตรวจตัวเลือกแสดงแถวที่ยังไม่มีค่า</li>
+        <li><strong>เก็บมุมมอง</strong> ระบุชื่อแล้วกดบันทึกมุมมอง หรือคัดลอกลิงก์มุมมองและส่งออก CSV</li>
+      </ol><p class="step-note">หากผลไม่ตรงคาด ให้ตรวจตัวชี้วัด ช่วงเวลา หน่วยงาน และชนิดการรวมยอดตามลำดับ</p></div>
+      <p>เลือกคอลัมน์ ตัวกรอง และการจัดกลุ่มเพื่อสำรวจข้อมูล ตรวจชนิดการรวมยอดก่อนสรุป สามารถส่งออก CSV หรือคัดลอกลิงก์มุมมองได้</p>
+      <figure><img src="images/explorer.png" alt="หน้าสำรวจข้อมูล"><figcaption>เครื่องมือเลือกคอลัมน์และตัวกรอง</figcaption></figure>
+    </section>
+    <section id="s10"><h2><span class="num">10</span>ตรวจสอบคุณภาพข้อมูล</h2>
+      <div class="guide-steps"><h3>ขั้นตอนการใช้งาน</h3><ol>
+        <li><strong>ดูภาพรวม</strong> เปิดตรวจสอบคุณภาพข้อมูล อ่านจำนวนแถวข้อมูลและรายการสำคัญรอยืนยัน</li>
+        <li><strong>ดูความครบถ้วน</strong> อ่านตารางรายหน่วย–เดือน ตัวเลขหมายถึงช่องที่มีข้อมูลเทียบกับตัวชี้วัดที่คาดไว้</li>
+        <li><strong>ดูรายการสำคัญ</strong> เลื่อนไปส่วนรายการที่ต้องยืนยันก่อนเผยแพร่ เลือกยังไม่ยืนยัน ยืนยันแล้ว หรือทั้งหมด</li>
+        <li><strong>ตรวจหลักฐาน</strong> อ่านชื่อรายการ งวด และค่าที่แสดง เทียบกับรายงานต้นทาง แล้วประสานผู้รับผิดชอบเมื่อพบความต่าง</li>
+        <li><strong>ติดตามผล</strong> ผู้มีสิทธิ์สามารถเปิดรายการเพื่อติดตามผู้รับผิดชอบและกำหนดส่งตามงานที่ได้รับมอบหมาย</li>
+        <li><strong>ทบทวน</strong> กลับมาตรวจสถานะหลังผู้รับผิดชอบดำเนินการ และใช้พิมพ์ / บันทึก PDF เมื่อต้องการรายงาน</li>
+      </ol><p class="step-note">การยืนยันต้องอาศัยหลักฐานจริง ผู้มีสิทธิ์ควรบันทึกเหตุผลและหลักฐานตามขั้นตอนของโรงพยาบาล</p></div>
+      <p>ดูความครบถ้วนรายหน่วยและรายการที่ต้องยืนยัน ตรวจสอบแหล่งที่มาและประสานผู้รับผิดชอบก่อนยืนยันค่าที่มีข้อสงสัย</p>
+      <figure><img src="images/quality.png" alt="หน้าตรวจสอบคุณภาพข้อมูล"><figcaption>ภาพรวมความครบถ้วนและสถานะการยืนยัน</figcaption></figure>
+    </section>
+    <section id="s11"><h2><span class="num">11</span>ผู้ใช้และสิทธิ์</h2>
+      <div class="guide-steps"><h3>ขั้นตอนการใช้งาน</h3><ol>
+        <li><strong>ตรวจสิทธิ์การมองเห็น</strong> เมนูผู้ใช้และสิทธิ์ปรากฏเฉพาะบัญชีที่ได้รับอนุญาต</li>
+        <li><strong>เปิดหน้ารายการ</strong> ผู้รับผิดชอบที่ได้รับสิทธิ์เปิดเมนู แล้วตรวจรายชื่อและบทบาทที่แสดง</li>
+        <li><strong>ตรวจขอบเขตงาน</strong> ดูหน่วยงานที่รับผิดชอบของบัญชีตามรายการ ก่อนประสานงานเรื่องข้อมูล</li>
+        <li><strong>ดูเหตุการณ์</strong> เลือกแท็บบันทึกเหตุการณ์และกดรีเฟรชเมื่อต้องการดูรายการล่าสุดตามสิทธิ์</li>
+        <li><strong>ขอแก้ไข</strong> หากบทบาทหรือหน่วยงานไม่ตรง ให้ติดต่อผู้ดูแลระบบตามกระบวนการของโรงพยาบาล</li>
+      </ol><p class="step-note">การเปลี่ยนแปลงบัญชีควรดำเนินการโดยผู้มีอำนาจตามขั้นตอนของหน่วยงาน</p></div>
+      <p>ผู้มีสิทธิ์จัดการบัญชีสามารถดูบัญชี บทบาท หน่วยงานที่รับผิดชอบ และบันทึกเหตุการณ์ได้ เมนูนี้ปรากฏตามสิทธิ์ของบัญชี</p>
+      <p class="muted">หากไม่เห็นเมนูผู้ใช้และสิทธิ์ ให้ติดต่อผู้รับผิดชอบระบบ</p>
+    </section>
+    <section id="s12"><h2><span class="num">12</span>พจนานุกรมข้อมูล</h2>
+      <div class="guide-steps"><h3>ขั้นตอนการใช้งาน</h3><ol>
+        <li><strong>เปิดพจนานุกรม</strong> เลือกพจนานุกรมข้อมูลจากเมนู</li>
+        <li><strong>ค้นหา</strong> พิมพ์ชื่อตัวชี้วัดหรือคำในนิยามที่ช่องค้นหา</li>
+        <li><strong>กรองรายการ</strong> เลือกหมวด ชนิดการรวมยอด และสถานะตามต้องการ</li>
+        <li><strong>อ่านนิยาม</strong> ดูชื่อ รหัส หน่วย สูตร ตัวตั้งและตัวหารเมื่อมีระบุ</li>
+        <li><strong>ตรวจสถานะ</strong> หากขึ้นรอตรวจสอบ ให้ประสานผู้รับผิดชอบนิยามก่อนนำไปสรุปผล</li>
+      </ol><p class="step-note">เมื่อไม่พบชื่อ ให้ล้างคำค้นและเลือกทุกหมวดเพื่อค้นอีกครั้ง</p></div>
+      <p>ค้นหาชื่อตัวชี้วัดและหน่วยงานเพื่อดูนิยาม หน่วย และวิธีรวมยอด ใช้ตรวจความหมายก่อนเปรียบเทียบตัวเลข</p>
+      <figure><img src="images/dictionary.png" alt="พจนานุกรมข้อมูล"><figcaption>ค้นหานิยามตัวชี้วัดและหน่วยงาน</figcaption></figure>
+    </section>
+    <section id="s13"><h2><span class="num">13</span>มือถือและการส่งออก</h2>
+      <div class="guide-steps"><h3>ขั้นตอนการใช้งาน</h3><ol>
+        <li><strong>เปิดเมนู</strong> บนมือถือกดปุ่มเมนูนำทาง แล้วเลือกหน้าที่ต้องการ</li>
+        <li><strong>เลือกช่วงเวลา</strong> กดปุ่มช่วงเวลา เลือกเดือนเริ่มต้นและสิ้นสุด แล้วกดใช้ช่วงเวลา</li>
+        <li><strong>อ่านการ์ด</strong> เลื่อนลงตามแนวตั้ง กดตัวเลขเพื่อดูตารางอ้างอิง</li>
+        <li><strong>เลื่อนตาราง</strong> ใช้การปัดแนวนอนในตารางที่กว้าง และตรวจหัวคอลัมน์ก่อนอ่านค่า</li>
+        <li><strong>ส่งออก</strong> เปิดส่งออก / แชร์ เลือกคัดลอกลิงก์ พิมพ์ / บันทึก PDF หรือส่งออก CSV ตามตัวเลือกที่แสดง</li>
+      </ol><p class="step-note">ลิงก์ที่แชร์ยังต้องใช้สิทธิ์เข้าถึงข้อมูลตามบัญชีของผู้เปิด</p></div>
+      <p>บนมือถือให้เปิดเมนูนำทางและเลื่อนดูการ์ดตามแนวตั้ง ตารางกว้างสามารถเลื่อนด้านข้างได้ ใช้เมนูส่งออก / แชร์ บนแดชบอร์ดเพื่อคัดลอกลิงก์ พิมพ์ หรือส่งออกตามตัวเลือกที่แสดง</p>
+      <figure><img src="images/mobile-dashboard.png" alt="แดชบอร์ดบนมือถือ" style="max-height:540px"><figcaption>ตัวอย่างการแสดงผลบนมือถือ</figcaption></figure>
+    </section>
+    <section id="s14"><h2><span class="num">14</span>ความหมายของค่า</h2>
+      <div class="guide-steps"><h3>ขั้นตอนการใช้งาน</h3><ol>
+        <li><strong>แยกสถานะ</strong> อ่านสัญลักษณ์จากตารางด้านล่างก่อนตีความค่า</li>
+        <li><strong>ตรวจงวด</strong> ตรวจเดือน ปี และหน่วยงานให้ตรงกับรายงานต้นทาง</li>
+        <li><strong>ตรวจความครอบคลุม</strong> หากยอดรวมมีข้อมูลไม่ครบทุกเดือน ให้ดูจำนวนเดือนที่มีค่าก่อนเปรียบเทียบ</li>
+        <li><strong>ตรวจนิยาม</strong> เปิดพจนานุกรมหรือตารางอ้างอิงเพื่อดูหน่วยและวิธีรวมยอด</li>
+        <li><strong>แจ้งปัญหา</strong> หากยังไม่ตรง ให้จดชื่อรายการ งวด หน่วยงาน และสถานะ แล้วแจ้งผู้รับผิดชอบข้อมูล</li>
+      </ol><p class="step-note">ค่า 0 และช่องที่ไม่มีข้อมูลมีความหมายต่างกัน ควรตรวจสถานะก่อนสรุป</p></div>
+      <div class="table-wrap"><table><thead><tr><th>ค่า</th><th>ความหมาย</th></tr></thead><tbody>
+      <tr><td>0</td><td>มีการรายงานค่าเป็นศูนย์</td></tr>
+      <tr><td>—</td><td>ไม่มีค่าหรือยังคำนวณไม่ได้ในบริบทที่แสดง</td></tr>
+      <tr><td>รอตรวจ</td><td>มีรายการที่ต้องตรวจสอบหรือยืนยัน</td></tr>
+      <tr><td>N/A</td><td>ไม่เกี่ยวข้องกับรายการนั้น</td></tr>
+      </tbody></table></div>
+      <p>เมื่อพบค่าที่ไม่ครบ ให้ตรวจงวด หน่วยงาน และแหล่งข้อมูลก่อนนำไปใช้ตัดสินใจ</p>
+    </section>
+    <p class="footer">คู่มือการใช้งานฝ่ายการพยาบาล · กดภาพเพื่อขยาย</p>
+  </main>
 </div>
-
-<nav class="toc">
-  <h2>สารบัญ</h2>
-  <ol>
-    <li><a href="#s1">เกี่ยวกับคู่มือนี้และภาพรวมระบบ</a></li>
-    <li><a href="#s2">เข้าสู่ระบบและสิทธิ์การใช้งาน</a></li>
-    <li><a href="#s3">โครงสร้างหน้าจอหลัก</a></li>
-    <li><a href="#s4">แดชบอร์ด</a></li>
-    <li><a href="#s5">รายงานสรุป</a></li>
-    <li><a href="#s6">กรอกข้อมูลรายเดือน</a></li>
-    <li><a href="#s7">ตารางข้อมูล</a></li>
-    <li><a href="#s8">จัดเรียงแดชบอร์ด</a></li>
-    <li><a href="#s9">สำรวจข้อมูล</a></li>
-    <li><a href="#s10">คุณภาพข้อมูลและการนำเข้า</a></li>
-    <li><a href="#s11">จัดการผู้ใช้และสิทธิ์</a></li>
-    <li><a href="#s12">พจนานุกรมตัวชี้วัดและหน่วยงาน</a></li>
-    <li><a href="#s13">โหมดนำเสนอ มือถือ และปุ่มลัด</a></li>
-    <li><a href="#s14">ความหมายของค่าและสัญลักษณ์</a></li>
-  </ol>
-</nav>
-<p class="no-results" id="noResults" hidden>ไม่พบหัวข้อที่ค้นหา — ลองใช้คำอื่น หรือกดเครื่องหมาย × เพื่อล้างคำค้นหา</p>
-
-<!-- 1 -->
-<section id="s1" class="section">
-<h2>1. เกี่ยวกับคู่มือนี้และภาพรวมระบบ</h2>
-<p>คู่มือนี้อธิบายการใช้งานเว็บแดชบอร์ดฝ่ายการพยาบาลทุกหน้า ตั้งแต่การเข้าสู่ระบบ การดูข้อมูล การกรอก การส่งออก ไปจนถึงการจัดการผู้ใช้</p>
-<div class="note info">
-  <strong>ฟังก์ชันของเว็บคู่มือนี้:</strong> ค้นหาหัวข้อจากช่องค้นหาด้านบน · กดที่ภาพเพื่อขยายดูขนาดเต็ม (เลื่อนภาพด้วยปุ่มลูกศร) · สลับโหมดมืด/สว่าง · ปรับขนาดตัวอักษร A− / A+ · กดเครื่องหมาย # ข้างหัวข้อเพื่อคัดลอกลิงก์ตรงไปยังหัวข้อนั้น · ปุ่ม ↑ กลับขึ้นด้านบน
-</div>
-<p>เว็บนี้มีหน้าหลัก 9 หน้า ดังนี้</p>
-<table>
-  <thead><tr><th>หน้า</th><th>ใช้ทำอะไร</th><th>สิทธิ์ที่ใช้ได้</th></tr></thead>
-  <tbody>
-    <tr><td>แดชบอร์ด</td><td>ภาพรวมตัวชี้วัด hospital-wide พร้อมกราฟและแผงเจาะลึก</td><td>ทุกสิทธิ์</td></tr>
-    <tr><td>รายงานสรุป</td><td>สรุปตัวชี้วัดหลักของเดือนที่เลือก เทียบเดือนก่อน สะสม · พิมพ์/PDF</td><td>ทุกสิทธิ์</td></tr>
-    <tr><td>กรอกข้อมูล</td><td>กรอกค่ารายเดือน × หน่วยงาน × ตัวชี้วัด</td><td>พยาบาลวิชาชีพ · ผู้รับผิดชอบข้อมูล</td></tr>
-    <tr><td>ตารางข้อมูล</td><td>ดูค่าที่กรอกและนำเข้า · รายหน่วย / รายการ / ตามไฟล์ Excel · ส่งออก CSV/Excel</td><td>ทุกสิทธิ์</td></tr>
-    <tr><td>จัดเรียงแดชบอร์ด</td><td>ลากการ์ด ปรับขนาด แล้วพิมพ์หรือบันทึก PDF</td><td>ทุกสิทธิ์</td></tr>
-    <tr><td>สำรวจข้อมูล</td><td>เลือกคอลัมน์ กรอง จัดกลุ่ม สรุป คัดลอกลิงก์/CSV</td><td>ทุกสิทธิ์</td></tr>
-    <tr><td>คุณภาพข้อมูล</td><td>ความครบถ้วนรายหน่วย–เดือน · รายการที่ต้องยืนยัน · แหล่งข้อมูล</td><td>ทุกสิทธิ์ (ยืนยันได้เฉพาะผู้รับผิดชอบข้อมูล)</td></tr>
-    <tr><td>ผู้ใช้</td><td>สร้าง/แก้บัญชี กำหนดสิทธิ์และหน่วยงาน</td><td>ผู้รับผิดชอบข้อมูล</td></tr>
-    <tr><td>พจนานุกรม</td><td>นิยามตัวชี้วัด · หน่วยงาน · ชนิดการรวมยอด</td><td>ทุกสิทธิ์</td></tr>
-  </tbody>
-</table>
-<p class="small">เมนูด้านซ้ายจะแสดงเฉพาะหน้าที่สิทธิ์ของคุณใช้ได้ (เช่น ผู้บริหารจะไม่เห็น “กรอกข้อมูล” และ “ผู้ใช้”)</p>
-</section>
-
-<!-- 2 -->
-<section id="s2" class="section">
-<h2>2. เข้าสู่ระบบและสิทธิ์การใช้งาน</h2>
-<ol class="steps">
-  <li>เปิดลิงก์แดชบอร์ดที่ฝ่ายไอทีให้มา</li>
-  <li>กรอกชื่อผู้ใช้และรหัสผ่าน</li>
-  <li>กดปุ่ม “เข้าสู่ระบบ” — ระบบกำหนดสิทธิ์ให้เองจากบัญชี ไม่สามารถสลับสิทธิ์เองได้</li>
-</ol>
-<figure>
-  <img src="images/login.png" alt="หน้าเข้าสู่ระบบ" />
-  <figcaption>หน้าเข้าสู่ระบบ · มีปุ่ม “เปิดไฟล์สำรอง” สำหรับใช้งานแบบอ่านอย่างเดียวเมื่อเซิร์ฟเวอร์ไม่พร้อม</figcaption>
-</figure>
-<p>เซสชันมีอายุ 12 ชั่วโมง ถ้าหมดอายุจะกลับมาหน้าเข้าสู่ระบบอัตโนมัติ จำกัดการลองรหัสผ่าน 8 ครั้ง/10 นาทีต่อ IP</p>
-<h3>สิทธิ์ 3 ระดับ</h3>
-<table>
-  <thead><tr><th>สิทธิ์</th><th>ทำอะไรได้</th></tr></thead>
-  <tbody>
-    <tr><td>พยาบาลวิชาชีพ</td><td>กรอกข้อมูลงวดปัจจุบันและงวดก่อนหน้า เฉพาะหน่วยงานที่ได้รับมอบหมาย · ดูแดชบอร์ด รายงาน ตารางข้อมูล คุณภาพข้อมูล (อ่าน)</td></tr>
-    <tr><td>ผู้บริหาร</td><td>ดูแดชบอร์ด รายงาน ตารางข้อมูล สำรวจข้อมูล คุณภาพข้อมูล พจนานุกรม (อ่านอย่างเดียว) · ไม่เห็น “กรอกข้อมูล” และ “ผู้ใช้”</td></tr>
-    <tr><td>ผู้รับผิดชอบข้อมูล</td><td>กรอกได้ทุกหน่วย/ทุกงวดที่ไม่ใช่อนาคต · ยืนยันรายการขัดแย้ง · มอบหมายผู้ติดตาม · ล็อก/ปลดล็อกงวด · จัดการผู้ใช้ · จัดการบัญชี</td></tr>
-  </tbody>
-</table>
-<h3>โหมดไฟล์สำรอง (อ่านอย่างเดียว)</h3>
-<p>ถ้าเซิร์ฟเวอร์ไม่พร้อม หน้าเข้าสู่ระบบแสดงปุ่ม “เปิดไฟล์สำรอง (อ่านอย่างเดียว)” หรือกด “ใช้ไฟล์สำรอง” ที่แถบด้านบน ระบบจะอ่านข้อมูลจากไฟล์ในเครื่อง แถบด้านบนแสดง “ไฟล์สำรอง” และแก้ไขไม่ได้ กด “กลับไปข้อมูลสด” เพื่อกลับมาอ่านจากเซิร์ฟเวอร์กลาง</p>
-</section>
-
-<!-- 3 -->
-<section id="s3" class="section">
-<h2>3. โครงสร้างหน้าจอหลัก</h2>
-<p>ทุกหน้า (ยกเว้นหน้าเข้าสู่ระบบ) มีโครงสร้างเดียวกัน: แถบด้านซ้าย (เมนู) + แถบด้านบน (ข้อมูล/บัญชี) + พื้นที่เนื้อหาหลัก</p>
-<figure>
-  <img src="images/dashboard.png" alt="หน้าแดชบอร์ดภาพรวม" />
-  <figcaption>หน้าแดชบอร์ดภาพรวม — แถบด้านซ้ายเป็นเมนูหลัก แถบด้านบนแสดงแหล่งข้อมูล บัญชี และปุ่มออกจากระบบ</figcaption>
-</figure>
-<div class="kv">
-  <b>แถบด้านซ้าย</b><span>โลโก้ฝ่ายการพยาบาล · เมนูหน้าหลัก · หน้าที่เลือกจะมีพื้นหลังสีเขียวอ่อน</span>
-  <b>แถบด้านบน (ซ้าย)</b><span>ป้าย “รายงานฝ่ายการพยาบาล” · ป้ายแหล่งข้อมูล (“ข้อมูลสด” / “ไฟล์สำรอง”) · ปุ่ม “ใช้ไฟล์สำรอง” / “กลับไปข้อมูลสด” · ป้าย “ข้อมูลทดสอบ” (เฉพาะโหมดทดสอบ)</span>
-  <b>แถบด้านบน (ขวา)</b><span>ชื่อผู้ใช้ · สิทธิ์ · ปุ่ม “ออกจากระบบ” · ปุ่ม “ออกจากทุกเครื่อง” · โหมดนำเสนอ (ถ้าเปิด) · ปุ่ม “ออกจากโหมดนำเสนอ”</span>
-  <b>เนื้อหาหลัก</b><span>หัวข้อหน้า + คำอธิบาย · ส่วนควบคุม · ข้อมูล/กราฟ/ตาราง · ท้ายหน้าแสดงที่มาและรุ่นข้อมูล</span>
-  <b>ท้ายหน้า</b><span>“ที่มา: ไฟล์ต้นทาง · นำเข้า วันที่ · รุ่น v2569.1”</span>
-</div>
-</section>
-
-<!-- 4 -->
-<section id="s4" class="section">
-<h2>4. แดชบอร์ด</h2>
-<p>แดชบอร์ดแสดงภาพรวมตัวชี้วัดโรงพยาบาล พร้อมกราฟ แผงเจาะลึก และการแจ้งเตือน หน้านี้เป็นหน้าแรกหลังเข้าสู่ระบบ</p>
-
-<h3>4.1 แถบเครื่องมือ (ด้านบนของการ์ด)</h3>
-<p>แถบเครื่องมือรวบรวมตัวกรองและปุ่มส่งออกไว้ในที่เดียว</p>
-<div class="grid2">
-  <figure>
-    <img src="images/dashboard-toolbar-range.png" alt="ปุ่มช่วงเวลา" />
-    <figcaption>ปุ่ม “ช่วงเวลา” เปิดแผงเลือก “ตั้งแต่ / ถึง” (เลือกได้ทั้ง 12 เดือนของปี 2569)</figcaption>
-  </figure>
-  <figure>
-    <img src="images/dashboard-toolbar-menu.png" alt="เมนูส่งออก/แชร์" />
-    <figcaption>ปุ่ม “ส่งออก / แชร์” เปิดเมนู: คัดลอกลิงก์ · พิมพ์ / บันทึก PDF · ส่งออก CSV</figcaption>
-  </figure>
-</div>
-<ul>
-  <li><b>ช่วงเวลา</b> — ปุ่มแสดง “ม.ค. 69 – ต.ค. 69” กดแล้วเลือก “ตั้งแต่” และ “ถึง” ได้ (ปี 2569 ทั้ง 12 เดือน) ปิดแผงได้ด้วยคลิกนอกหรือ <span class="kbd">Esc</span></li>
-  <li><b>หมวด</b> — ทุกหมวด / ตามหมวด (ผู้บริหาร · ปฏิบัติการ · เจาะลึก · ความเสี่ยง)</li>
-  <li><b>หน่วยงาน</b> — ชิป “ทุกหน่วยงาน” หรือเลือกหน่วยงานเดียว (OPD 1, OPD 2, ER, W.4 …)</li>
-  <li><b>โหมดนำเสนอ</b> — ซ่อนตัวกรอง เพื่อแสดงบนจอใหญ่/โปรเจกเตอร์ กด <span class="kbd">Esc</span> เพื่อออกจากโหมด</li>
-  <li><b>ส่งออก / แชร์</b> — เมนูรวม 3 รายการ:
-    <ul>
-      <li>คัดลอกลิงก์ — คัดลอก URL ปัจจุบัน (รวมตัวกรอง) แสดง “คัดลอกลิงก์แล้ว”</li>
-      <li>พิมพ์ / บันทึก PDF — เปิดหน้าต่างพิมพ์ (เลือก “บันทึกเป็น PDF”)</li>
-      <li>ส่งออก CSV — ดาวน์โหลดไฟล์ CSV ตามตัวกรองปัจจุบัน (ไม่กระทบตัวกรอง)</li>
-    </ul>
-  </li>
-</ul>
-
-<h3>4.2 มุมมองแดชบอร์ด (5 แบบ)</h3>
-<p>แถบมุมมองด้านล่างแถบเครื่องมือ: ทั้งหมด · ผู้บริหาร · ปฏิบัติการ · เจาะลึก · ความเสี่ยง แต่ละมุมมองแสดงชุดแผงต่างกัน ป้าย “N รายการต้องตรวจ” แสดงจำนวนรายการสำคัญที่ยังไม่ยืนยัน</p>
-<figure>
-  <img src="images/dashboard-risk.png" alt="มุมมองความเสี่ยง" />
-  <figcaption>มุมมอง “ความเสี่ยง” แสดงเฉพาะแผงที่เกี่ยวกับความเสี่ยง (อัตรา ICU/ผู้ป่วยใน/สูติ · คุณภาพข้อมูล · แจ้งเตือน)</figcaption>
-</figure>
-
-<h3>4.3 การ์ดตัวชี้วัด (KPI tiles)</h3>
-<p>การ์ด 8 ใบด้านบนแสดงตัวชี้วัดหลัก (ผู้รับบริการทั้งหมด · ผู้ป่วยใน · ผู้ป่วย ER · รับใหม่ · วันนอนรวม · ไตเทียม · อัตรารับไว้รักษา ER · Revisit 24 ชม.) ถ้าเลือกหน่วยงานเดียว การ์ดจะเปลี่ยนเป็นตัวชี้วัดของหน่วยนั้น (เช่น “ตัวชี้วัดแผนก ER”)</p>
-<figure>
-  <img src="images/dashboard-unit.png" alt="มุมมองหน่วยงานเดียว" />
-  <figcaption>เลือกหน่วยงาน ER — การ์ดตัวชี้วัดเปลี่ยนเป็นของ ER และชิป “ER” ถูกเน้น</figcaption>
-</figure>
-<p>กดการ์ดใดก็ได้เพื่อเปิด “ตารางข้อมูล” (modal) ของตัวชี้วัด/หน่วยงาน/งวดนั้น</p>
-
-<h3>4.4 แผงกราฟและตาราง</h3>
-<p>แผง “แนวโน้มจำนวนผู้รับบริการ” มีปุ่มสลับ “กราฟ / ตาราง” ที่มุมขวาบน พร้อมตัวเลือกตัวชี้วัด หน่วยงาน และช่อง “เทียบปีก่อน” แตะจุด/เดือนบนกราฟเพื่อเปิดตารางข้อมูลของเดือนนั้น</p>
-<figure>
-  <img src="images/data-table-modal.png" alt="ตารางข้อมูล modal" />
-  <figcaption>ตารางข้อมูล (modal) มี 3 แท็บ: ตารางต้นฉบับ · ข้อมูลตัวชี้วัด · ชีตต้นทาง พร้อมตัวสลับหน่วยงาน/ชีตต้นทาง · ปุ่มคัดลอก CSV / คัดลอกลิงก์ตาราง · “เปิดในหน้าสำรวจข้อมูล”</figcaption>
-</figure>
-<p>กดจุด แท่ง ส่วนของกราฟ เซลล์ฮีตแมป หรือแถวตาราง เปิดตารางอ้างอิงของรายการนั้นทันที ระบบไฮไลต์แถว (สีเหลือง) คอลัมน์ (สีเขียว) และช่องเป้าหมาย (สีเหลือง + กรอบเขียว) ใน “ตารางต้นฉบับ” และ “ชีตต้นทาง” รวมถึงช่อง merged cell ที่ครอบคอลัมน์เป้าหมายด้วย</p>
-
-<h3>4.5 มุมมองเจาะลึก (Deep) และความเสี่ยง (Risk)</h3>
-<p>มุมมอง “เจาะลึก” เพิ่มแผงเปรียบเทียบปี 2568/2569 รายเดือน (Dumbbell) การเปลี่ยนแปลงวันนอน (Waterfall) องค์ประกอบวันนอน (stacked) ฮีตแมป และฤดูกาล</p>
-<div class="grid2">
-  <figure>
-    <img src="images/dashboard-deep.png" alt="มุมมองเจาะลึก" />
-    <figcaption>มุมมอง “เจาะลึก” ด้านบน — KPI ภาพรวม + แนวโน้ม + แผงเปรียบเทียบหน่วยงาน</figcaption>
-  </figure>
-  <figure>
-    <img src="images/dashboard-deep-analysis.png" alt="แผงวิเคราะห์" />
-    <figcaption>ส่วนล่างของมุมมอง “เจาะลึก” — กราฟเปรียบเทียบปี 2568/2569 (Dumbbell) และ Waterfall การเปลี่ยนแปลงวันนอน</figcaption>
-  </figure>
-</div>
-<p>มุมมอง “ความเสี่ยง” แสดงอัตราสำคัญ (ICU/ผู้ป่วยใน/สูติ) · คุณภาพข้อมูล · แจ้งเตือน · ขีดดำ = เกณฑ์เป้าหมาย</p>
-
-<h3>4.6 ลิงก์ที่แชร์ได้</h3>
-<p>URL ของแดชบอร์ดเก็บตัวกรองทั้งหมด: <code>page, view, from, to, unit, units, metric, category, compare</code> กด “คัดลอกลิงก์” เพื่อส่งให้ผู้อื่นเปิดมุมมองเดียวกันได้ทันที</p>
-</section>
-
-<!-- 5 -->
-<section id="s5" class="section">
-<h2>5. รายงานสรุป</h2>
-<p>เมนู “รายงานสรุป” แสดงตัวชี้วัดหลักของเดือนที่เลือก (ผู้มารับบริการทั้งหมด · ผู้ป่วยใน · วันนอนทั้งหมด · ผู้ป่วยนอก OPD 1/2 · ER · ผู้คลอด · รับใหม่ W.5/W.6 · ICU · ไตเทียม · OR · จ่ายกลาง) เทียบกับเดือนก่อนหน้าและยอดสะสม</p>
-<figure>
-  <img src="images/report.png" alt="รายงานสรุป" />
-  <figcaption>รายงานสรุปฝ่ายการพยาบาล — เลือก “งวดรายงาน” ได้ · กด “พิมพ์ / บันทึก PDF” เปิดหน้าต่างพิมพ์</figcaption>
-</figure>
-<ol class="steps">
-  <li>เลือก “งวดรายงาน” (เดือนที่ต้องการ)</li>
-  <li>ตรวจตาราง: ค่าเดือนนั้น · เทียบเดือนก่อน (เปอร์เซ็นต์) · สะสม N เดือน</li>
-  <li>กด “พิมพ์ / บันทึก PDF” แล้วเลือก “บันทึกเป็น PDF” ในหน้าต่างพิมพ์</li>
-  <li>ลงนามในช่อง ผู้จัดทำ · ผู้ตรวจสอบ · ผู้อนุมัติ</li>
-</ol>
-<p>— = เทียบไม่ได้ (เดือนก่อนไม่มีค่าหรือเป็นศูนย์) · ช่องที่ไม่มีข้อมูลแสดงสถานะแทน 0 · ถ้าเปลี่ยนแปลง ≥ 20% จะเน้นสีแดง</p>
-</section>
-
-<!-- 6 -->
-<section id="s6" class="section">
-<h2>6. กรอกข้อมูลรายเดือน</h2>
-<p>หน้านี้ใช้กรอกค่ารายเดือน × หน่วยงาน × ตัวชี้วัด พยาบาลวิชาชีพใช้ได้เฉพาะหน่วยงานที่ได้รับมอบหมาย; ผู้รับผิดชอบข้อมูลใช้ได้ทุกหน่วย</p>
-<figure>
-  <img src="images/entry-form.png" alt="กรอกข้อมูล" />
-  <figcaption>แท็บ “กรอกข้อมูล” — เลือกงวด/หน่วยงาน · ความครบด้านบน · กรอกค่าหรือเลือกสถานะ · บันทึกและเผยแพร่</figcaption>
-</figure>
-
-<h3>6.1 ขั้นตอนการกรอก</h3>
-<ol class="steps">
-  <li>ไปที่เมนู “กรอกข้อมูล”</li>
-  <li>เลือก “งวดข้อมูล” (ค่าเริ่มต้นคือเดือนก่อนหน้าสำหรับพยาบาล) และ “หน่วยงาน”</li>
-  <li>กรอกค่าที่มี ตัวเลข หรือเลือกสถานะ:
-    <ul>
-      <li><b>มีค่า</b> — ใส่ตัวเลข</li>
-      <li><b>ศูนย์</b> — มีจริงแต่เป็น 0</li>
-      <li><b>ไม่มีข้อมูล</b> — ยังไม่ได้รับข้อมูล (ไม่ใช่ 0)</li>
-      <li><b>ไม่เกี่ยวข้อง</b> — ตัวชี้วัดนี้ไม่ใช้กับหน่วย</li>
-    </ul>
-  </li>
-  <li>ตรวจแถบ “ความครบ” ด้านบน (filled/total)</li>
-  <li>กด “บันทึกและเผยแพร่” — ขึ้นแดชบอร์ดทันที ไม่มีขั้นอนุมัติ</li>
-</ol>
-<p>ถ้ามีคำเตือน (ค่าเปลี่ยนเกิน 50% หรือ 0 หลังเดือนก่อนมีค่า) ให้ตรวจก่อนแล้วกด “ยืนยันและบันทึก”</p>
-<p>ปุ่ม <b>“คัดลอกค่าเดือนก่อน”</b> เติมเฉพาะช่องที่ยังว่างจากงวดก่อนหน้าให้อัตโนมัติ · ตรวจค่าก่อนกดบันทึก · ปุ่ม <b>“ยกเลิกการแก้ไข”</b> ทิ้งค่าที่แก้ค้างไว้</p>
-
-<h3>6.2 แท็บ “ภาพรวมการกรอก”</h3>
-<figure>
-  <img src="images/entry-status.png" alt="ภาพรวมการกรอก" />
-  <figcaption>แท็บ “ภาพรวมการกรอก” แสดงความครบของทุกหน่วยงานในงวดนั้น · ผู้รับผิดชอบข้อมูลกด “ล็อกงวด” / “ปลดล็อกงวด” ได้</figcaption>
-</figure>
-<p>ตารางแสดง หน่วยงาน · กรอกแล้ว · ทั้งหมด · ขาด · ปุ่ม “ไปกรอก” เพื่อไปกรอกหน่วยนั้น ผู้รับผิดชอบข้อมูลล็อกงวดได้หลังตรวจเสร็จ (ปุ่ม “ล็อกงวด”/“ปลดล็อกงวด”)</p>
-
-<h3>6.3 แท็บ “ประวัติ”</h3>
-<p>แสดงประวัติการแก้ไขของหน่วย/งวดที่เลือก: เวลา · ตัวชี้วัด · เดิม · ใหม่ · ผู้แก้ · เหตุผล พร้อมปุ่ม “รีเฟรช”</p>
-
-<h3>6.4 ร่างที่ยังไม่ได้บันทึก / ออฟไลน์</h3>
-<ul>
-  <li>ค่าที่กรอกค้างไว้จะถูกเก็บในเบราว์เซอร์ (แยกตามงวด×หน่วยงาน) และกู้คืนอัตโนมัติเมื่อเปิดหน้านั้นอีกครั้ง (ขึ้น “พบร่างที่ยังไม่ได้บันทึก”)</li>
-  <li>ถ้าบันทึกไม่สำเร็จเพราะเน็ตขาด ระบบเก็บข้อมูลไว้ในเบราว์เซอร์และแสดงจำนวนรายการรอส่ง เมื่อเน็ตกลับมา ส่งให้อัตโนมัติ หรือกด “ลองส่งอีกครั้ง”</li>
-  <li>อย่าล้างข้อมูลเบราว์เซอร์ก่อนรายการรอส่งหมด</li>
-  <li>ถ้ามีร่างที่ยังไม่ได้บันทึก ระบบจะเตือนก่อนออกจากหน้า</li>
-</ul>
-
-<h3>6.5 งวดที่ถูกล็อก</h3>
-<p>ผู้รับผิดชอบข้อมูลล็อกงวดได้หลังตรวจเสร็จ พยาบาลจะแก้ไม่ได้ ถ้าจำเป็นต้องแก้ ให้ติดต่อผู้รับผิดชอบข้อมูลเพื่อปลดล็อก (หรือผู้รับผิดชอบข้อมูลแก้ได้แต่ต้องระบุเหตุผล)</p>
-<p>พยาบาลแก้ได้เฉพาะงวดปัจจุบันและงวดก่อนหน้า · ผู้รับผิดชอบข้อมูลแก้ได้ทุกงวดที่ไม่ใช่อนาคต</p>
-</section>
-
-<!-- 7 -->
-<section id="s7" class="section">
-<h2>7. ตารางข้อมูล</h2>
-<p>หน้า “ตารางข้อมูล” มี 3 มุมมอง: รายหน่วย (matrix) · รายการข้อมูล (list) · ตามไฟล์ Excel (sheet)</p>
-<div class="grid2">
-  <figure>
-    <img src="images/records-matrix.png" alt="มุมมองรายหน่วย" />
-    <figcaption>มุมมอง “รายหน่วย” — ตารางตัวชี้วัด × เดือน · กดช่องเพื่อดูรายละเอียด</figcaption>
-  </figure>
-  <figure>
-    <img src="images/records-list.png" alt="มุมมองรายการข้อมูล" />
-    <figcaption>มุมมอง “รายการข้อมูล” — กรองตามแหล่ง/ตัวชี้วัด/สถานะ · ส่งออก CSV · หน้าละ 100 รายการ</figcaption>
-  </figure>
-</div>
-<ul>
-  <li><b>รายหน่วย</b> — ตารางตัวชี้วัด × เดือน (เลือก “ทุกหน่วยงาน” เพื่อดูทุกหน่วย) · กดช่องเพื่อดูรายละเอียด</li>
-  <li><b>รายการข้อมูล</b> — ค้นหา/กรองรายรายการ (หน่วยงาน · ตั้งแต่/ถึง · แหล่งข้อมูล · ตัวชี้วัด · สถานะ) และส่งออก CSV</li>
-  <li><b>ตามไฟล์ Excel</b> — ดูค่าตามชีตต้นฉบับ (26 ชีต) · กด “ส่งออก Excel” เพื่อดาวน์โหลดครบทุกชีต</li>
-</ul>
-<figure>
-  <img src="images/records-sheet.png" alt="มุมมองตามไฟล์ Excel" />
-  <figcaption>มุมมอง “ตามไฟล์ Excel” — แสดงสำเนาไฟล์ต้นฉบับตามชีต · เลือกชีตได้จากแถบด้านบน</figcaption>
-</figure>
-<h3>รายละเอียดรายการ (modal)</h3>
-<figure>
-  <img src="images/record-detail.png" alt="รายละเอียดรายการ" />
-  <figcaption>modal รายละเอียด: ค่า · สถานะ · แหล่งข้อมูล · ผู้แก้ล่าสุด · เวลา · รุ่น · ประวัติ · ปุ่ม “ไปแก้ไข”</figcaption>
-</figure>
-<p>กดช่องในมุมมอง “รายหน่วย” หรือแถวใน “รายการข้อมูล” เพื่อเปิด modal รายละเอียด พร้อมประวัติการแก้ไข และปุ่ม “ไปแก้ไข” ที่พาไปหน้ากรอกข้อมูลของงวด/หน่วยนั้น</p>
-</section>
-
-<!-- 8 -->
-<section id="s8" class="section">
-<h2>8. จัดเรียงแดชบอร์ด</h2>
-<p>เมนู “จัดเรียงแดชบอร์ด” ใช้สร้างหน้ากระดาษ (A4/A3/A5/Letter · แนวตั้ง/แนวนอน) ประกอบด้วยการ์ดตัวชี้วัด/กราฟ/ตาราง/ข้อความ แล้วพิมพ์หรือบันทึก PDF ได้</p>
-<figure>
-  <img src="images/builder.png" alt="จัดเรียงแดชบอร์ด" />
-  <figcaption>หน้า “จัดเรียงแดชบอร์ด” — ด้านซ้ายเพิ่มองค์ประกอบ · ด้านขวาเป็นพื้นที่กระดาษ · ปุ่มพิมพ์/แชร์/ซูม/จัดหน้า</figcaption>
-</figure>
-<ul>
-  <li><b>เพิ่มองค์ประกอบ</b> — เลือกประเภท (การ์ดตัวเลข · กราฟเส้น/พื้นที่/แท่ง/โดนัท/ฮีตแมป · มาตรวัดอัตรา · ตาราง · ข้อความ) · หน่วยงาน · ตัวชี้วัด · เดือนที่แสดง · ชื่อที่แสดง · สีเน้น · ตำแหน่ง/ขนาด (X/Y/W/H %)</li>
-  <li><b>หน้ากระดาษ</b> — ขนาดกระดาษ · แนวกระดาษ · ระยะขอบ (แคบ 8 / ปกติ 14 / กว้าง 22 มม.) · สไตล์ (ทางการ · มินิมอล · เส้นคั่น · กรอบ · แถบเทา · ขาวดำประหยัดหมึก) · สีเน้น · หัวกระดาษ/ท้ายกระดาษ (ข้อความ · จัดวาง)</li>
-  <li><b>หน้า</b> — หลายหน้า · เพิ่มหน้า · หน้าจากเทมเพลต · ลบหน้า · เลือกหน้าที่กำลังแก้</li>
-  <li><b>พื้นที่กระดาษ</b> — ลากย้าย/ปรับขนาด · ลูกศรขยับ 0.5% (Shift = 2%) · Alt ปิดจัดแนว · ปุ่มจัดแนว (ชิดซ้าย/กลาง/ขวา/บน/ล่าง ฯลฯ) · ช่วยจัดแนวอัตโนมัติ · ซูม (−/+ · พอดีความกว้าง · 100%) · จัดหน้าให้พอดี</li>
-  <li><b>คีย์ลัดแบบเอกสาร</b> — <span class="kbd">Ctrl/Cmd</span>+<span class="kbd">C</span> คัดลอก · <span class="kbd">X</span> ตัด · <span class="kbd">V</span> วาง (ข้ามหน้ากระดาษได้) · <span class="kbd">D</span> ทำสำเนา · <span class="kbd">Z</span> ย้อนกลับ · <span class="kbd">Shift</span>+<span class="kbd">Z</span> หรือ <span class="kbd">Y</span> ทำซ้ำ · <span class="kbd">Delete</span>/<span class="kbd">Backspace</span> ลบ · <span class="kbd">Esc</span> ยกเลิกการเลือก</li>
-  <li><b>ย้อนกลับ/ทำซ้ำ</b> — เก็บประวัติสูงสุด 50 ขั้น รวมการเพิ่ม/ลบ/ย้าย/ปรับขนาด และแก้คุณสมบัติหน้า (ขนาด/แนวกระดาษ/ระยะขอบ/สไตล์)</li>
-  <li><b>ยกเลิกการเลือก</b> — กด <span class="kbd">Esc</span> หรือคลิกพื้นที่ว่างนอกการ์ด คีย์ลัดจะไม่ทำงานขณะพิมพ์ในช่องข้อความหรือลากการ์ด</li>
-  <li><b>คลิกดูข้อมูลอ้างอิง</b> — กดส่วนต่าง ๆ บนการ์ด (จุด/แท่ง/ส่วนกราฟ/เซลล์/แถวตาราง) เพื่อเปิดตารางข้อมูลพร้อมไฮไลต์ในตารางต้นฉบับ โดยไม่รบกวนการลากย้ายหรือปรับขนาด</li>
-  <li><b>บันทึก</b> — บันทึกอัตโนมัติในเบราว์เซอร์นี้ · ปุ่ม “คืนค่าเริ่มต้น” · ปุ่ม “คัดลอกลิงก์แชร์” / “ลิงก์สั่งพิมพ์” · “พิมพ์ / บันทึก PDF”</li>
-  <li><b>โหมดลิงก์แชร์</b> — เมื่อเปิดจากลิงก์แชร์ จะขึ้นแบนเนอร์ “กำลังเปิดแดชบอร์ดจากลิงก์แชร์” · ยังไม่บันทึกทับข้อมูลในเครื่องจนกว่าจะกด “บันทึกทับข้อมูลในเครื่อง” · มีปุ่ม “กลับไปแดชบอร์ดของฉัน”</li>
-</ul>
-</section>
-
-<!-- 9 -->
-<section id="s9" class="section">
-<h2>9. สำรวจข้อมูล</h2>
-<p>เมนู “สำรวจข้อมูล” ใช้เลือกคอลัมน์ กรอง จัดกลุ่ม และสรุปตามชนิดการรวมยอด พร้อมกราฟ sparkline แนวโน้มรายเดือน</p>
-<div class="grid2">
-  <figure>
-    <img src="images/explorer.png" alt="สำรวจข้อมูล" />
-    <figcaption>สำรวจข้อมูล — เลือกตัวชี้วัด · ช่วงเวลา · จัดกลุ่ม/สรุป · คอลัมน์ที่แสดง · ส่งออก CSV/คัดลอกลิงก์</figcaption>
-  </figure>
-  <figure>
-    <img src="images/explorer-grouped.png" alt="สำรวจข้อมูลแบบจัดกลุ่มตามหน่วยงาน" />
-    <figcaption>จัดกลุ่ม “ตามหน่วยงาน” — ผลลัพธ์แสดง sparkline แนวโน้มรายเดือนต่อหน่วยงาน</figcaption>
-  </figure>
-</div>
-<ul>
-  <li><b>ตัวชี้วัด</b> — พิมพ์ค้นหาชื่อ/รหัส หรือเลือกจากหมวด (คุณภาพแสดงเฉพาะผู้รับผิดชอบข้อมูล)</li>
-  <li><b>ตั้งแต่ / ถึง</b> — เลือกช่วงเวลา</li>
-  <li><b>จัดกลุ่ม / สรุป</b> — ตามหน่วยงาน · รายเดือน · รายไตรมาส · รายปี (ขึ้นกับชนิดการรวมยอดของตัวชี้วัด)</li>
-  <li><b>เรียงตาม</b> — ช่วงเวลา เก่า→ใหม่/ใหม่→เก่า · ค่ามาก→น้อย/น้อย→มาก</li>
-  <li><b>หน่วยงาน</b> — ชิปเลือกหลายหน่วย (เว้นว่าง = ทุกหน่วยงาน)</li>
-  <li><b>คอลัมน์ที่แสดง</b> — ช่วงเวลา · หน่วยงาน · ตัวชี้วัด · ค่า · หน่วย · สถานะ · แหล่งข้อมูล (เปิด/ปิดได้)</li>
-  <li><b>แสดงแถวที่ยังไม่มีค่า</b> — เปิด/ปิด</li>
-  <li><b>สรุปตามชนิดการรวมยอด</b> — แสดง badge ชนิด (ผลรวมได้/ห้ามรวมข้ามเดือน/ห้ามรวมข้ามหน่วยงาน/อัตรา) และปุ่ม “รายเดือน/รายไตรมาส/รายปี/ตามหน่วยงาน”</li>
-  <li><b>ส่งออก</b> — “คัดลอกลิงก์มุมมอง” · “ส่งออก CSV” · “บันทึกมุมมอง” (ตั้งชื่อมุมมอง) · รายการ “มุมมองที่บันทึกไว้” โหลด/ลบได้ · เตือนถ้ามีข้อมูลรุ่นใหม่กว่า</li>
-  <li><b>ผลลัพธ์</b> — ตาราง + sparkline แนวโน้มรายเดือน (ถ้าจัดกลุ่มตามหน่วยงาน) · แบ่งหน้า (ก่อนหน้า/ถัดไป)</li>
-</ul>
-</section>
-
-<!-- 10 -->
-<section id="s10" class="section">
-<h2>10. คุณภาพข้อมูลและการนำเข้า</h2>
-<p>เมนู “คุณภาพข้อมูล” แสดงความครบถ้วนรายหน่วย–เดือน รายการที่ต้องยืนยันก่อนเผยแพร่ การปกปิดค่าน้อย และรายละเอียดการนำเข้า/แหล่งข้อมูล</p>
-<figure>
-  <img src="images/quality.png" alt="คุณภาพข้อมูล" />
-  <figcaption>คุณภาพข้อมูล — 4 การ์ด KPI · ตารางความครบถ้วน 10 งวดล่าสุด · การปกปิดค่าน้อย · รายการที่ต้องยืนยัน</figcaption>
-</figure>
-<ul>
-  <li><b>การ์ด KPI</b> — แถวข้อมูลกลาง · ชีตแหล่งหลัก · รายการสำคัญรอยืนยัน · ช่องสถานะไม่ใช่ตัวเลข</li>
-  <li><b>ความครบถ้วนรายหน่วย–เดือน</b> — ตาราง 10 งวดล่าสุด ช่องแสดง filled/expected · สี (ครบ/ขาด) · “—” = ยังไม่เปิดบริการ/ไม่มีตัวชี้วัดที่หน่วยนั้นรายงาน · ป้าย “N หน่วยงานยังไม่มีข้อมูลงวด X”</li>
-  <li><b>การปกปิดค่าน้อย</b> — ตั้งเกณฑ์ N (1–20) สำหรับหมวดคุณภาพและความปลอดภัย · ค่าที่น้อยกว่า N แสดงเป็น “&lt;N” ทุกที่ · ยอดรวมที่มีค่าปกปิดอยู่ภายในแสดง “ปกปิด” · ค่า 0 จริงยังแสดงเป็น 0</li>
-  <li><b>รายการที่ต้องยืนยันก่อนเผยแพร่</b> — กรอง “ยังไม่ยืนยัน / ยืนยันแล้ว / ทั้งหมด” · รายการสำคัญ (high) แสดงเป็นการ์ด · ผลตรวจอื่น ๆ แสดงเป็น details ที่พับได้</li>
-</ul>
-<figure>
-  <img src="images/quality-conflicts.png" alt="รายการที่ต้องยืนยัน" />
-  <figcaption>รายการที่ต้องยืนยัน — ปุ่ม “ยืนยันรายการนี้” / “มอบหมายผู้ติดตาม” (เฉพาะผู้รับผิดชอบข้อมูล)</figcaption>
-</figure>
-<ul>
-  <li><b>ยืนยันรายการ</b> (เฉพาะผู้รับผิดชอบข้อมูล) — กด “ยืนยันรายการนี้”/“แก้ไข” เปิดฟอร์ม: ผลการพิจารณา (ยืนยันค่าจากแหล่งหลัก · ยืนยันค่าจากแหล่งเทียบ · ยกเว้น/ไม่เผยแพร่รายการนี้) · ผู้ยืนยัน · เหตุผล/หลักฐานอ้างอิง (จำเป็น) · บันทึกผล · ล้างผลการยืนยัน</li>
-  <li><b>มอบหมายผู้ติดตาม</b> — ผู้ติดตาม (จำเป็น) · กำหนดส่ง · บันทึก · ยกเลิกงาน · แสดงสถานะ เกินกำหนด / ใกล้กำหนด</li>
-  <li><b>รายละเอียดการนำเข้าและแหล่งข้อมูล</b> (details) — สรุปการนำเข้า (ไฟล์ต้นทาง · วันที่นำเข้า · ช่วงข้อมูล · ข้อมูลย้อนหลัง · ฐานปี · ความเป็นส่วนตัว) · แหล่งข้อมูลหลัก/ตัวตรวจเทียบ · บทบาทของแต่ละชีต · สถานะข้อมูลที่นำเข้า</li>
-  <li><b>พิมพ์</b> — ปุ่ม “พิมพ์ / บันทึก PDF” ที่หัวหน้า</li>
-</ul>
-</section>
-
-<!-- 11 -->
-<section id="s11" class="section">
-<h2>11. จัดการผู้ใช้และสิทธิ์</h2>
-<p>เมนู “ผู้ใช้” ใช้ได้เฉพาะผู้รับผิดชอบข้อมูล ใช้สร้างบัญชี กำหนดสิทธิ์ หน่วยงานที่แก้ไขได้ เปิด/ปิดบัญชี และตั้งรหัสผ่านใหม่</p>
-<figure>
-  <img src="images/users.png" alt="จัดการผู้ใช้" />
-  <figcaption>หน้า “ผู้ใช้และสิทธิ์การเข้าถึง” — เพิ่มบัญชีใหม่ + ตารางบัญชีทั้งหมด</figcaption>
-</figure>
-<ul>
-  <li><b>เพิ่มบัญชีใหม่</b> — ชื่อผู้ใช้ (ตัวพิมพ์เล็ก a-z, 0-9, จุด, ขีดกลาง · 3–40 ตัว) · สิทธิ์ (พยาบาล/ผู้บริหาร/ผู้รับผิดชอบข้อมูล) · รหัสผ่านเริ่มต้น (≥ 10 ตัว) · หน่วยงานที่แก้ไขได้ (checkbox) · ปุ่ม “สร้างบัญชี”</li>
-  <li><b>บัญชีทั้งหมด</b> — ตาราง: ชื่อผู้ใช้ (พร้อม badge “ล็อกถึง วันที่” ถ้าล็อก) · สิทธิ์ (dropdown) · สถานะ (เปิด/ปิด) · หน่วยงาน (details: N หน่วย/ไม่กำหนด) · บันทึก · รหัสผ่าน (details: “ตั้งรหัสใหม่” ≥ 10 ตัว)</li>
-  <li><b>การเปลี่ยนสิทธิ์/รหัสผ่าน/ปิดบัญชี</b> จะยกเลิกเซสชันเดิมของผู้ใช้คนนั้นทันที</li>
-  <li><b>ข้อจำกัด</b> — ปิดหรือลดสิทธิ์บัญชีตัวเองไม่ได้ · ต้องเหลือผู้รับผิดชอบข้อมูลที่ใช้งานได้อย่างน้อยหนึ่งคน</li>
-  <li><b>ออกจากทุกเครื่อง</b> ที่มุมขวาบน ใช้เมื่อสงสัยว่าบัญชีถูกใช้ในอุปกรณ์อื่น</li>
-</ul>
-</section>
-
-<!-- 12 -->
-<section id="s12" class="section">
-<h2>12. พจนานุกรมตัวชี้วัดและหน่วยงาน</h2>
-<p>เมนู “พจนานุกรม” แสดงนิยามตัวชี้วัดทุกตัว (หมวด · หน่วย · ชนิดการรวมยอด · สูตร/ตัวตั้ง–ตัวหาร · นิยาม · สถานะ) และตารางหน่วยงาน (รหัส · ชื่อ · กลุ่ม · ชีตต้นทาง · หมายเหตุ) พร้อมคำอธิบาย “ชนิดการรวมยอด”</p>
-<figure>
-  <img src="images/dictionary.png" alt="พจนานุกรม" />
-  <figcaption>พจนานุกรม — ค้นหา/กรองตามหมวด · ชนิดการรวมยอด · สถานะ · ตารางตัวชี้วัดและหน่วยงาน</figcaption>
-</figure>
-<ul>
-  <li><b>ค้นหา</b> — ชื่อตัวชี้วัด หรือคำในนิยาม</li>
-  <li><b>ตัวกรอง</b> — หมวด · ชนิดการรวมยอด (ผลรวมได้ · ห้ามรวมข้ามเดือน · ห้ามรวมข้ามหน่วยงาน · อัตรา/ค่าเฉลี่ย · รอตรวจสอบ) · สถานะ (รับรองแล้ว/รอตรวจสอบ)</li>
-  <li><b>หมวด “คุณภาพ”</b> แสดงเฉพาะผู้รับผิดชอบข้อมูล</li>
-  <li><b>ชนิดการรวมยอด</b> (details พับได้) — ผลรวมได้ · ห้ามรวมข้ามเดือน · ห้ามรวมข้ามหน่วยงาน · อัตรา/ค่าเฉลี่ย · รอตรวจสอบ พร้อมคำอธิบาย</li>
-</ul>
-</section>
-
-<!-- 13 -->
-<section id="s13" class="section">
-<h2>13. โหมดนำเสนอ มือถือ และปุ่มลัด</h2>
-<ul>
-  <li><b>โหมดนำเสนอ</b> — ปุ่ม “โหมดนำเสนอ” ที่แถบเครื่องมือแดชบอร์ด ซ่อนตัวกรองเพื่อแสดงบนจอใหญ่/โปรเจกเตอร์ · ปุ่มเปลี่ยนเป็น “ออกจากโหมดนำเสนอ” · กด <span class="kbd">Esc</span> เพื่อออก</li>
-  <li><b>มือถือ/แท็บเล็ต</b> — หน้าจอปรับตามขนาด · ชิปหน่วยงานเลื่อนแนวนอนได้ · ปุ่มสูงอย่างน้อย 36 px · แดชบอร์ด/กรอกข้อมูล/รายงานไม่ล้นแนวนอน</li>
-</ul>
-<figure class="phone-shot">
-  <img src="images/mobile-dashboard.png" alt="แดชบอร์ดบนมือถือ" />
-  <figcaption>แดชบอร์ดบนหน้าจอมือถือ — แถบด้านบนและชิปหน่วยงานปรับตามขนาด</figcaption>
-</figure>
-<h3>ปุ่มลัด</h3>
-<table>
-  <thead><tr><th>ปุ่ม</th><th>การทำงาน</th></tr></thead>
-  <tbody>
-    <tr><td><span class="kbd">Esc</span></td><td>ปิดแผง/เมนู (ช่วงเวลา/ส่งออก) · ปิด modal · ออกจากโหมดนำเสนอ · ยกเลิกการเลือกการ์ดในหน้า “จัดเรียงแดชบอร์ด”</td></tr>
-    <tr><td><span class="kbd">Ctrl/Cmd</span>+<span class="kbd">C</span> / <span class="kbd">X</span> / <span class="kbd">V</span></td><td>คัดลอก / ตัด / วางการ์ดที่เลือกในหน้า “จัดเรียงแดชบอร์ด” (วางข้ามหน้ากระดาษได้)</td></tr>
-    <tr><td><span class="kbd">Ctrl/Cmd</span>+<span class="kbd">D</span></td><td>ทำสำเนาการ์ดที่เลือกทันที</td></tr>
-    <tr><td><span class="kbd">Ctrl/Cmd</span>+<span class="kbd">Z</span></td><td>ย้อนกลับการแก้ไขในหน้า “จัดเรียงแดชบอร์ด”</td></tr>
-    <tr><td><span class="kbd">Ctrl/Cmd</span>+<span class="kbd">Shift</span>+<span class="kbd">Z</span> หรือ <span class="kbd">Ctrl/Cmd</span>+<span class="kbd">Y</span></td><td>ทำซ้ำการแก้ไขที่ย้อนกลับไป</td></tr>
-    <tr><td>ลูกศร</td><td>ในหน้า “จัดเรียงแดชบอร์ด” ใช้ขยับการ์ดที่เลือก 0.5% (กด <span class="kbd">Shift</span> ค้าง = 2%)</td></tr>
-    <tr><td><span class="kbd">Delete</span> / <span class="kbd">Backspace</span></td><td>ลบการ์ดที่เลือกในหน้า “จัดเรียงแดชบอร์ด”</td></tr>
-    <tr><td><span class="kbd">Alt</span> (ค้าง)</td><td>ปิดการจัดแนวอัตโนมัติขณะลากการ์ด</td></tr>
-    <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">R</span></td><td>ล้างแคชและโหลดหน้าใหม่ (ใช้เมื่อหน้าเว็บเก่า)</td></tr>
-  </tbody>
-</table>
-<p class="small">คีย์ลัดในหน้า “จัดเรียงแดชบอร์ด” ใช้ไม่ได้ขณะพิมพ์ในช่องข้อความหรือกำลังลาก/ปรับขนาดการ์ด</p>
-</section>
-
-<!-- 14 -->
-<section id="s14" class="section">
-<h2>14. ความหมายของค่าและสัญลักษณ์</h2>
-<table>
-  <thead><tr><th>สัญลักษณ์/คำ</th><th>ความหมาย</th></tr></thead>
-  <tbody>
-    <tr><td><b>—</b></td><td>ไม่มีข้อมูล (ไม่ใช่ศูนย์)</td></tr>
-    <tr><td><b>0</b></td><td>มีจริงและเป็น 0</td></tr>
-    <tr><td><b>&lt;N</b> (เช่น &lt;5)</td><td>ค่าน้อยกว่าเกณฑ์ปกปิด (N) — ใช้กับหมวดคุณภาพและความปลอดภัย</td></tr>
-    <tr><td><b>ปกปิด</b></td><td>ยอดรวมที่มีค่าปกปิดอยู่ภายใน</td></tr>
-    <tr><td><b>รอส่ง</b></td><td>งวดที่ยังไม่ได้ส่งข้อมูล (ไม่ใช่ศูนย์)</td></tr>
-    <tr><td><b>มีค่า</b> / <b>ศูนย์</b> / <b>ไม่มีข้อมูล</b> / <b>ไม่เกี่ยวข้อง</b> / <b>รอตรวจ</b></td><td>สถานะของช่องข้อมูลที่กรอก</td></tr>
-    <tr><td><b>— (ในรายงาน)</b></td><td>เทียบไม่ได้ (เดือนก่อนไม่มีค่าหรือเป็นศูนย์)</td></tr>
-    <tr><td><b>ปกปิด (aggregate)</b></td><td>ถ้าตัวหาร/ตัวตั้งบางส่วนถูกปกปิด ผลลัพธ์แสดง “ปกปิด”</td></tr>
-    <tr><td><b>ไม่เกี่ยวข้อง</b></td><td>ตัวชี้วัดนี้ไม่ใช้กับหน่วย (เช่น W.4 ก่อนเปิดบริการ)</td></tr>
-    <tr><td><b>ขีดดำ (กราฟ)</b></td><td>เกณฑ์เป้าหมาย</td></tr>
-    <tr><td><b>▲ / ▼ เปอร์เซ็นต์</b></td><td>เปลี่ยนแปลงเทียบกับช่วงก่อน (แดงถ้า ≥ 20%)</td></tr>
-  </tbody>
-</table>
-<p class="small">เกณฑ์ N ตั้งได้ที่หน้า “คุณภาพข้อมูล” (1–20) ค่าเริ่มต้นคือ 5 · ใช้กับหมวดคุณภาพและความปลอดภัยเท่านั้น</p>
-</section>
-
-</div>
-
-<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="ดูภาพขนาดเต็ม" aria-hidden="true">
-  <button type="button" class="lightbox-close" id="lightboxClose" aria-label="ปิด">×</button>
-  <button type="button" class="lightbox-btn prev" id="lightboxPrev" aria-label="ภาพก่อนหน้า">‹</button>
-  <button type="button" class="lightbox-btn next" id="lightboxNext" aria-label="ภาพถัดไป">›</button>
-  <img id="lightboxImg" alt="" />
-  <p class="lightbox-cap" id="lightboxCap"></p>
-  <p class="lightbox-count" id="lightboxCount"></p>
-</div>
-<button type="button" class="back-top" id="backTop" aria-label="กลับขึ้นด้านบน">↑</button>
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
-
+<dialog id="zoom" aria-label="ขยายภาพประกอบ">
+  <div class="zoom-head"><strong id="zoomTitle">ภาพประกอบ</strong><button class="action" id="closeZoom" type="button">ปิดภาพ</button></div>
+  <img id="zoomImage" alt="">
+</dialog>
 <script>
-(function () {
-  var doc = document.documentElement;
-  function $(id) { return document.getElementById(id); }
-
-  var themeBtn = $('themeBtn');
-  function setTheme(theme) {
-    doc.setAttribute('data-theme', theme);
-    themeBtn.textContent = theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด';
-  }
-  var initialTheme = doc.getAttribute('data-theme');
-  setTheme(initialTheme === 'dark' ? 'dark' : 'light');
-  themeBtn.addEventListener('click', function () {
-    var next = doc.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    setTheme(next);
-    try { localStorage.setItem('guide-theme', next); } catch (e) {}
-  });
-
-  var sizes = [14, 16, 18, 20];
-  var fs = 16;
-  try {
-    var savedFs = parseInt(localStorage.getItem('guide-fs') || '', 10);
-    if (sizes.indexOf(savedFs) >= 0) fs = savedFs;
-  } catch (e) {}
-  function applyFs() {
-    doc.style.setProperty('--doc-size', fs + 'px');
-    $('fontDown').disabled = fs <= sizes[0];
-    $('fontUp').disabled = fs >= sizes[sizes.length - 1];
-    try { localStorage.setItem('guide-fs', String(fs)); } catch (e) {}
-  }
-  $('fontDown').addEventListener('click', function () { var i = sizes.indexOf(fs); if (i > 0) { fs = sizes[i - 1]; applyFs(); } });
-  $('fontUp').addEventListener('click', function () { var i = sizes.indexOf(fs); if (i < sizes.length - 1) { fs = sizes[i + 1]; applyFs(); } });
-  applyFs();
-
-  Array.prototype.forEach.call(document.querySelectorAll('.section table'), function (t) {
-    if (t.parentElement && t.parentElement.classList.contains('table-scroll')) return;
-    var wrap = document.createElement('div');
-    wrap.className = 'table-scroll';
-    t.parentNode.insertBefore(wrap, t);
-    wrap.appendChild(t);
-  });
-
-  var toastTimer;
-  function toast(msg) {
-    var el = $('toast');
-    el.textContent = msg;
-    el.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 1600);
-  }
-  function copyText(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
-    var ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand('copy'); } catch (e) {}
-    document.body.removeChild(ta);
-    return Promise.resolve();
-  }
-  Array.prototype.forEach.call(document.querySelectorAll('section[id]'), function (sec) {
-    var h2 = sec.querySelector('h2');
-    if (!h2) return;
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'anchor-btn';
-    btn.textContent = '#';
-    btn.title = 'คัดลอกลิงก์หัวข้อ';
-    btn.setAttribute('aria-label', 'คัดลอกลิงก์หัวข้อ ' + h2.textContent);
-    btn.addEventListener('click', function () {
-      var url = location.href.split('#')[0] + '#' + sec.id;
-      copyText(url).then(function () { toast('คัดลอกลิงก์หัวข้อแล้ว'); });
-    });
-    h2.appendChild(btn);
-  });
-
-  var imgs = Array.prototype.slice.call(document.querySelectorAll('figure img'));
-  var lb = $('lightbox'), lbImg = $('lightboxImg'), lbCap = $('lightboxCap'), lbCount = $('lightboxCount');
-  var current = 0;
-  function showLb(i) {
-    current = (i + imgs.length) % imgs.length;
-    var img = imgs[current];
-    lbImg.src = img.currentSrc || img.src;
-    lbImg.alt = img.alt || '';
-    var fig = img.closest('figure');
-    var cap = fig ? fig.querySelector('figcaption') : null;
-    lbCap.textContent = cap ? cap.textContent : (img.alt || '');
-    lbCount.textContent = (current + 1) + ' / ' + imgs.length;
-  }
-  function openLightbox(i) {
-    showLb(i);
-    lb.classList.add('open');
-    lb.setAttribute('aria-hidden', 'false');
-    document.body.style.overflow = 'hidden';
-    $('lightboxClose').focus();
-  }
-  function closeLightbox() {
-    lb.classList.remove('open');
-    lb.setAttribute('aria-hidden', 'true');
-    document.body.style.overflow = '';
-  }
-  imgs.forEach(function (img, i) {
-    img.loading = i === 0 ? 'eager' : 'lazy';
-    img.decoding = 'async';
-    img.tabIndex = 0;
-    img.setAttribute('role', 'button');
-    img.setAttribute('aria-label', 'ขยายภาพ: ' + (img.alt || ''));
-    img.addEventListener('click', function () { openLightbox(i); });
-    img.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLightbox(i); }
-    });
-  });
-  $('lightboxClose').addEventListener('click', closeLightbox);
-  $('lightboxPrev').addEventListener('click', function () { showLb(current - 1); });
-  $('lightboxNext').addEventListener('click', function () { showLb(current + 1); });
-  lb.addEventListener('click', function (e) { if (e.target === lb) closeLightbox(); });
-  document.addEventListener('keydown', function (e) {
-    if (!lb.classList.contains('open')) return;
-    if (e.key === 'Escape') closeLightbox();
-    else if (e.key === 'ArrowLeft') showLb(current - 1);
-    else if (e.key === 'ArrowRight') showLb(current + 1);
-  });
-
-  var search = $('guideSearch'), clearBtn = $('searchClear'), status = $('searchStatus'), noResults = $('noResults');
-  var sections = Array.prototype.slice.call(document.querySelectorAll('section[id]'));
-  var tocLinks = Array.prototype.slice.call(document.querySelectorAll('.toc a[href^="#"]'));
-  function norm(s) { return s.toLowerCase().replace(/\s+/g, ' '); }
-  function applySearch() {
-    var q = norm(search.value.trim());
-    clearBtn.classList.toggle('show', search.value.length > 0);
-    var found = 0;
-    sections.forEach(function (sec) {
-      var match = !q || norm(sec.textContent).indexOf(q) >= 0;
-      sec.hidden = !match;
-      if (match) found++;
-    });
-    tocLinks.forEach(function (a) {
-      var target = document.getElementById(a.getAttribute('href').slice(1));
-      a.parentElement.hidden = !!(target && target.hidden);
-    });
-    status.textContent = q ? (found ? 'พบ ' + found + ' หัวข้อ' : 'ไม่พบหัวข้อ') : '';
-    noResults.hidden = !(q && found === 0);
-    onScroll();
-  }
-  search.addEventListener('input', applySearch);
-  clearBtn.addEventListener('click', function () { search.value = ''; applySearch(); search.focus(); });
-  search.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') {
-      var first = sections.filter(function (s) { return !s.hidden; })[0];
-      if (first) first.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } else if (e.key === 'Escape') {
-      search.value = '';
-      applySearch();
-      search.blur();
-    }
-  });
-
-  var progress = $('progress'), backTop = $('backTop');
-  var ticking = false;
-  function onScroll() {
-    if (ticking) return;
-    ticking = true;
-    requestAnimationFrame(function () {
-      ticking = false;
-      var y = window.scrollY || doc.scrollTop;
-      var max = doc.scrollHeight - window.innerHeight;
-      progress.style.width = (max > 0 ? Math.min(100, (y / max) * 100) : 0) + '%';
-      backTop.classList.toggle('show', y > 500);
-      var activeId = '';
-      sections.forEach(function (sec) {
-        if (!sec.hidden && sec.getBoundingClientRect().top <= 140) activeId = sec.id;
-      });
-      tocLinks.forEach(function (a) {
-        a.classList.toggle('active', a.getAttribute('href') === '#' + activeId);
-      });
-    });
-  }
-  window.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener('resize', onScroll);
-  backTop.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
-  applySearch();
-})();
+const sections=[...document.querySelectorAll('main section')];
+const nav=document.getElementById('contents');
+for(const section of sections){
+  const a=document.createElement('a');a.href='#'+section.id;a.textContent=section.querySelector('h2').textContent.replace(/^([0-9]+)/, '$1 ');nav.append(a);
+}
+const search=document.getElementById('search');
+search.addEventListener('input',()=>{
+  const q=search.value.trim().toLocaleLowerCase();let count=0;
+  sections.forEach((s,i)=>{const match=!q||s.textContent.toLocaleLowerCase().includes(q);s.hidden=!match;nav.children[i].hidden=!match;if(match)count++});
+  document.getElementById('empty').hidden=count>0;
+});
+const zoom=document.getElementById('zoom'), zoomImage=document.getElementById('zoomImage');
+document.querySelectorAll('figure img').forEach(img=>{
+  const button=document.createElement('button');button.type='button';button.className='image-button';button.setAttribute('aria-label','ขยายภาพ '+img.alt);
+  img.before(button);button.append(img);
+  button.addEventListener('click',()=>{zoomImage.src=img.src;zoomImage.alt=img.alt;document.getElementById('zoomTitle').textContent=img.alt;zoom.showModal()});
+});
+document.getElementById('closeZoom').addEventListener('click',()=>zoom.close());
+zoom.addEventListener('click',e=>{if(e.target===zoom)zoom.close()});
+document.getElementById('print').addEventListener('click',()=>window.print());
+const observer=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){[...nav.children].forEach(a=>a.classList.toggle('active',a.hash==='#'+e.target.id))}},{rootMargin:'-80px 0px -65% 0px'});
+sections.forEach(s=>observer.observe(s));
 </script>
 </body>
 </html>

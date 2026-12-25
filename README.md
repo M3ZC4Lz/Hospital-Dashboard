@@ -4,27 +4,29 @@
 ข้อมูลเป็น **ค่าสรุประดับเดือน × หน่วยงาน × ตัวชี้วัด** ไม่มีข้อมูลผู้ป่วยรายบุคคล
 
 - **Frontend** — React 19 + TypeScript + Vite (UI ภาษาไทย, ธีมขาว–เทาอ่อน เน้นสีเขียวน้ำทะเล (teal))
-- **Backend** — HTTP server ของ Node (`node:http`) + SQLite ผ่าน `node:sqlite` (ไม่ต้องติดตั้งฐานข้อมูลเพิ่ม)
-- **ข้อมูลตั้งต้น** — `src/data/dataset.json` / `quality.json` ที่สกัดจากไฟล์ Excel รายงานประจำเดือน
+- **Backend** — HTTP server ของ Node (`node:http`) ใช้ PostgreSQL เป็นแหล่งข้อมูลจริงเพียงแหล่งเดียวในโหมด production (SQLite ใช้เฉพาะ dev/เทสต์)
+- **ข้อมูลตั้งต้น** — PostgreSQL เป็นแหล่งข้อมูลจริงเพียงแหล่งเดียวตอนรันในโหมด production; `apps/web/src/data/dataset.json` ใช้เฉพาะ seed ครั้งแรกและโหมดพัฒนา
 - **แผ่นงาน** — แดชบอร์ด, รายงานสรุป (พิมพ์/PDF), กรอกข้อมูล, ตารางข้อมูล, จัดเรียงแดชบอร์ด, สำรวจข้อมูล, คุณภาพข้อมูล, ผู้ใช้ (จัดการบัญชี/หน่วย), พจนานุกรม
-- **ส่งออก** — CSV ตามตัวกรอง หรือ `.xlsx` ครบ 26 ชีตตามต้นฉบับ (สร้างในเบราว์เซอร์ ไม่ต้องใช้ไลบรารีภายนอก)
+- **ส่งออก** — CSV ตามตัวกรอง (ไม่มีมุมมองหรือส่งออก Excel แล้ว)
+- **สถานะข้อมูล** — หัวเว็บแสดง “คลังข้อมูลกลาง · PostgreSQL”; เมื่อฐานข้อมูลไม่พร้อมแสดงหน้าแจ้งพร้อมปุ่มตรวจสอบการเชื่อมต่อ
 
 ## สิ่งที่ต้องมี
 
 | เครื่องมือ | เวอร์ชัน |
 |---|---|
-| Node.js | 22 ขึ้นไป (ต้องมี `node:sqlite`) — CI ใช้ Node 22.23.5 |
+| Node.js | 22 ขึ้นไป (ต้องมี `node:sqlite` สำหรับ dev/เทสต์) — CI ใช้ Node 22.23.5 |
+| PostgreSQL | 14 ขึ้นไป (production) — ต้องมี `pg_dump` / `pg_restore` สำหรับสำรอง/กู้คืน |
 | pnpm | 10 (โปรเจกต์ใช้ `pnpm-lock.yaml` ไม่มี `package-lock.json`) |
 | Python | 3.12 + `openpyxl` ตาม `requirements.txt` (เฉพาะเมื่อรันสคริปต์สกัด/ทดสอบข้อมูลจาก Excel) — CI ใช้ 3.12.16 |
 
 ## โครงสร้างโปรเจกต์
 
 ```
-src/                 React app (pages/, components/, lib/, data/)
-server/              API + SQLite (app.mjs, db.mjs, index.mjs, *.test.mjs)
+apps/web/src/        React app (pages/, components/, lib/, data/)
+apps/backend/src/    API + SQLite/PostgreSQL adapters and tests
+apps/backend/sql/    schema PostgreSQL (01_schema.sql) และ role/สิทธิ์ (02_roles.sql)
 server/data/         ฐานข้อมูลจริง nursing.sqlite (+ -wal/-shm) — ไม่ถูก commit
 scripts/             สคริปต์สกัด Excel / นำเข้า / ทดสอบข้อมูล (Python, Node)
-server/assets/       workbook.json (ค่าดิบตามชีต Excel — อ่านผ่าน /api/workbook หลังล็อกอิน)
 docs/                เอกสารปฏิบัติการและผลตรวจข้อมูล
 ```
 
@@ -35,7 +37,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` สตาร์ตทั้ง API (พอร์ต 8787) และ Vite (พอร์ต 5173) พร้อมกันในคำสั่งเดียว — รอ API ตอบ `/api/health` ก่อนแล้วค่อยเปิด Vite
+`pnpm dev` สตาร์ตทั้ง API (พอร์ต 8787) และ Vite (พอร์ต 5173) พร้อมกันในคำสั่งเดียว — รอ API ตอบ `/api/health` ก่อนแล้วค่อยเปิด Vite และอ่านค่า `DATABASE_URL` จากไฟล์ `.env` ให้อัตโนมัติ (ถ้ามี) หน้าจอ CMD แสดงเฉพาะสรุปการเริ่มระบบ (ปิด log ต่อคำขอเป็นค่าเริ่มต้น เปิดด้วย `LOG_REQUESTS=1`)
 และถ้า API ที่สตาร์ตไว้ตายหรือไม่ตอบ `/api/health` จะเริ่มใหม่ให้อัตโนมัติ
 ถ้ามี API ที่ทำงานอยู่แล้วที่พอร์ต 8787 (เช่นรัน `pnpm server:forever` ไว้) จะใช้ตัวเดิมและเปิดแค่ Vite
 เปลี่ยนพอร์ต API ได้ด้วย `PORT` และพอร์ต Vite ได้ด้วย `VITE_PORT` เช่น `PORT=8790 VITE_PORT=5190 pnpm dev`
@@ -47,7 +49,7 @@ pnpm dev
 ครั้งแรกจะพบหน้าเข้าสู่ระบบ ใช้บัญชีนำร่อง (ดูหัวข้อ “การยืนยันตัวตน”) — สิทธิ์ถูกกำหนดจากเซิร์ฟเวอร์
 สลับเองในเบราว์เซอร์ไม่ได้อีกแล้ว
 
-ถ้ายังไม่เปิด API เว็บยังใช้งานได้จากไฟล์ `src/data/dataset.json` (กด “ดูข้อมูลจากไฟล์สำรอง” ที่หน้าเข้าสู่ระบบ;
+ถ้ายังไม่เปิด API เว็บยังใช้งานได้จากไฟล์ `apps/web/src/data/dataset.json` (กด “ดูข้อมูลจากไฟล์สำรอง” ที่หน้าเข้าสู่ระบบ;
 topbar จะแสดง “ไฟล์สำรอง” และแก้ไขไม่ได้)
 
 ### โหมดข้อมูลทดสอบ
@@ -56,7 +58,7 @@ topbar จะแสดง “ไฟล์สำรอง” และแก้�
 pnpm dev:sample      # หรือ pnpm build:sample
 ```
 
-อ่าน `src/data/sample/*.json` แทนข้อมูลจริง ไม่แตะไฟล์ข้อมูลจริงเลย — เหมาะกับเครื่องที่ไม่มีข้อมูลโรงพยาบาล
+อ่าน `apps/web/src/data/sample/*.json` แทนข้อมูลจริง ไม่แตะไฟล์ข้อมูลจริงเลย — เหมาะกับเครื่องที่ไม่มีข้อมูลโรงพยาบาล
 
 ## ตัวแปรสภาพแวดล้อม
 
@@ -74,8 +76,14 @@ cp .env.sample .env
 
 | ตัวแปร | ค่าเริ่มต้น | ความหมาย |
 |---|---|---|
+| `DB_DRIVER` | `sqlite` (หรือ `postgres` เมื่อตั้ง `DATABASE_URL`) | เลือกฐานข้อมูล: `sqlite` หรือ `postgres` |
+| `DATABASE_URL` | — | URL ของ PostgreSQL เช่น `postgres://nursing_app:รหัส@host:5432/nursing` |
+| `PGSSLMODE` | — | `require` หรือ `verify-full` เมื่อต้องใช้ TLS |
+| `DB_POOL_SIZE` | `10` | จำนวน connection สูงสุดของ PostgreSQL |
+| `DB_CONNECT_TIMEOUT_MS` | `10000` | เวลารอเชื่อมต่อ PostgreSQL |
+| `DB_IDLE_TIMEOUT_MS` | `30000` | ปิด connection ที่ว่าง |
 | `PORT` | `8787` | พอร์ตของ API |
-| `DB_PATH` | `server/data/nursing.sqlite` | ที่เก็บไฟล์ SQLite (ใช้ `:memory:` สำหรับทดลองได้) |
+| `DB_PATH` | `server/data/nursing.sqlite` | ที่เก็บไฟล์ SQLite (dev/เทสต์ ใช้ `:memory:` ได้) |
 | `DIST_DIR` | `dist` | โฟลเดอร์ไฟล์เว็บสำหรับโหมด production |
 | `NURSING_PASSWORDS` | — | JSON กำหนดรหัสผ่านจริง เช่น `{"nurse1":"..."}`; ไม่ตั้ง = ใช้รหัสผ่านเริ่มต้นสำหรับพัฒนา |
 | `COOKIE_SECURE` | — | ตั้ง `1` เมื่อเสิร์ฟผ่าน HTTPS เพื่อให้คุกกี้มี `Secure` |
@@ -119,9 +127,22 @@ NURSING_PASSWORDS='{"nurse1":"...","nurse2":"...","nurse3":"..."}' pnpm server
 ## รัน API server
 
 ```bash
-pnpm server                                  # http://localhost:8787
+pnpm server                                  # SQLite dev: http://localhost:8787
 PORT=8788 DB_PATH=/tmp/test.sqlite pnpm server
 ```
+
+### ใช้ PostgreSQL
+
+```bash
+export DATABASE_URL='postgres://nursing_app:รหัส@host:5432/nursing'
+pnpm db:setup        # ครั้งแรก: สร้าง role/ฐานข้อมูล/schema (ต้องมี ADMIN_DATABASE_URL หรือใช้ psql ตาม docs)
+pnpm db:verify       # ตรวจตาราง schema และความครบถ้วนของข้อมูล
+pnpm server          # ใช้ postgres อัตโนมัติเมื่อมี DATABASE_URL
+```
+
+- ตั้ง `DB_DRIVER=postgres` ชัดเจนได้เมื่อต้องการบังคับ
+- ถ้าตั้ง `DB_DRIVER=postgres` แต่ไม่มี `DATABASE_URL` หรือเชื่อมต่อไม่ได้ เซิร์ฟเวอร์จะหยุดพร้อมข้อความ “ฐานข้อมูลไม่พร้อมใช้งาน”
+- ขั้นตอนเต็มอยู่ที่ [`docs/postgres-production.md`](docs/postgres-production.md)
 
 ### ให้ API ทำงานตลอดเวลา (ไม่เจอ HTTP 502)
 
@@ -148,16 +169,17 @@ schtasks /Delete /TN "Nursing API" /F  # ยกเลิก
 
 - หน้าต่าง console ที่เปิดจะต้องเปิดค้างไว้ ถ้าปิดหน้าต่าง API จะหยุด (งานจะเริ่มใหม่ตอนล็อกอินครั้งถัดไป)
 - ถ้าจะให้ซ่อนหน้าต่าง ให้สร้างทางลัดหรือสั่งผ่าน `powershell.exe -WindowStyle Hidden`
-- ทางเลือกอื่น: ติดตั้งเป็นบริการ Windows ด้วย [NSSM](https://nssm.cc/) หรือใช้ `pm2` (`pm2 start server/index.mjs --name nursing-api` แล้ว `pm2 save && pm2-startup install`)
+- ทางเลือกอื่น: ติดตั้งเป็นบริการ Windows ด้วย [NSSM](https://nssm.cc/) หรือใช้ `pm2` (`pm2 start apps/backend/src/index.mjs --name nursing-api` แล้ว `pm2 save && pm2-startup install`)
 - ในโหมดพัฒนา `pnpm dev` รัน API พร้อม Vite ให้เองอยู่แล้ว (ถ้าใช้ `pnpm server:forever` อยู่ จะใช้ API ตัวนั้นต่อ)
 - หรือใช้โหมด production (`pnpm build` แล้วให้ API เสิร์ฟทั้งเว็บและ API ที่พอร์ตเดียว)
 
-ครั้งแรกที่รัน ระบบจะสร้างตารางและนำเข้าข้อมูลจาก `dataset.json` ให้อัตโนมัติ (`seed`) โดยไม่ลบแถวที่กรอกผ่านเว็บ
+ครั้งแรกที่รัน ระบบจะสร้างตารางและนำเข้าข้อมูลจาก `dataset.json` ให้อัตโนมัติ (`seed`) ทั้ง SQLite และ PostgreSQL โดยไม่ลบแถวที่กรอกผ่านเว็บ
 
 ตรวจว่า API ทำงาน:
 
 ```bash
-curl http://localhost:8787/api/health                        # {"ok":true} — ไม่ต้องเข้าสู่ระบบ
+curl http://localhost:8787/api/health                        # {"ok":true,"driver":"postgres"|... } — ไม่ต้องเข้าสู่ระบบ
+# ถ้าฐานข้อมูลไม่พร้อม: HTTP 503 {"error":"ฐานข้อมูลไม่พร้อมใช้งาน"}
 curl -c jar.txt -X POST http://localhost:8787/api/login \
   -H 'content-type: application/json' \
   -d '{"user":"nurse1","password":"123456"}'
@@ -175,10 +197,11 @@ COOKIE_SECURE=1 NURSING_PASSWORDS='{"nurse1":"...","nurse2":"...","nurse3":"..."
 
 - ตั้ง reverse proxy (Caddy/Nginx) ทำ HTTPS แล้วส่งต่อพอร์ต 8787
 - ตั้ง `COOKIE_SECURE=1` เฉพาะเมื่อเปิดผ่าน HTTPS และ `TRUST_PROXY=1` เมื่อ proxy เป็นของผู้ที่เราควบคุม
-- สำรองฐานข้อมูลด้วย `pnpm run backup` และตั้งเวลารันอัตโนมัติ (ดู `docs/data-entry-ops.md`)
-- กู้คืนด้วย `pnpm run restore -- backups/<ไฟล์>.sqlite` (ตรวจ integrity ก่อนเขียนทับ)
-- อัปเดตข้อมูลรายเดือนด้วย `pnpm run publish` — extract → import → ตรวจจำนวนแถว; ไม่ต้องรีสตาร์ต API
-- `/api/health` คืนรุ่นข้อมูล จำนวนแถว งวด และเวลาเขียนล่าสุด
+- PostgreSQL: สำรองด้วย `pnpm db:backup` และกู้คืนด้วย `pnpm db:restore -- <ไฟล์>.dump --force` (ต้องมี `pg_dump` / `pg_restore`)
+- SQLite (dev/กรณีถอยกลับ): สำรองด้วย `pnpm run backup` และกู้คืนด้วย `pnpm run restore -- backups/<ไฟล์>.sqlite`
+- ตั้งเวลาสำรองอัตโนมัติ (ดู `docs/data-entry-ops.md` และ `docs/postgres-production.md`)
+- อัปเดตข้อมูลรายเดือนด้วย `pnpm run publish` — extract → import → ตรวจจำนวนแถว; ต้องตั้ง URL/ไดรเวอร์ให้ตรงฐานข้อมูลเป้าหมาย
+- `/api/health` คืน `driver` รุ่นข้อมูล จำนวนแถว งวด และเวลาเขียนล่าสุด (คืน 503 เมื่อฐานข้อมูลไม่พร้อม)
 - ถ้า `dist/` ไม่มี เซิร์ฟเวอร์จะตอบ 503 พร้อมคำแนะนำ
 
 เส้นทางหลัก: `/api/health`, `/api/meta`, `/api/login`, `/api/logout`, `/api/session`,
@@ -189,10 +212,11 @@ COOKIE_SECURE=1 NURSING_PASSWORDS='{"nurse1":"...","nurse2":"...","nurse3":"..."
 
 ```bash
 pnpm test              # unit test ฝั่งเว็บ (vitest)
-pnpm run test:server   # API test (node --test server/)
+pnpm run test:server   # API test (node --test apps/backend/src/) — SQLite ในหน่วยความจำ; PostgreSQL test จะรันเมื่อตั้ง TEST_DATABASE_URL
+pnpm run test:postgres # ทดสอบ PostgreSQL ด้วยฐานข้อมูลชั่วคราวในเครื่อง แล้วหยุดและลบเมื่อเสร็จ
 pnpm run test:data     # ตรวจความถูกต้องของข้อมูลที่สกัดจาก Excel (Python)
 pnpm run test:data:sample
-pnpm run test:e2e      # E2E (Playwright) — สตาร์ท API บนพอร์ต 8788 ใช้ DB ในหน่วยความจำ
+pnpm run test:e2e      # E2E (Playwright) — สตาร์ท API บนพอร์ต 8788 ใช้ DB ในหน่วยความจำ (โหมดทดสอบ)
 pnpm run load:smoke    # ทดสอบโหลดเบา ๆ กับ API ที่รันอยู่ (p95 ≤ 1,000 ms)
 ```
 
@@ -206,7 +230,7 @@ E2E ใช้ Vite พอร์ต 5184 และ API พอร์ต 8788 โ�
 pnpm exec tsc --noEmit     # 1) type check
 pnpm run lint              # 2) eslint .
 pnpm test                  # 3) vitest run
-pnpm run test:server       # 4) node --test server/
+pnpm run test:server       # 4) node --test apps/backend/src/
 pnpm exec vite build       # 5) production build
 ```
 
@@ -228,10 +252,11 @@ python -m pip install -r requirements.txt
 ```
 
 ```bash
-pnpm run data              # สกัด Excel -> src/data/dataset.json + quality.json
+pnpm run data              # สกัด Excel -> apps/web/src/data/dataset.json + quality.json
 pnpm run data:sample       # สร้างชุดข้อมูลทดสอบ
-node scripts/import_all.mjs   # นำเข้า SQLite ใหม่ (เก็บแถว origin='web' ไว้)
-python scripts/dump_workbook.py  # สร้าง public/data/workbook.json
+node scripts/import_all.mjs   # นำเข้าข้อมูลกลางใหม่ตามไดรเวอร์ (เก็บแถว origin='web' ไว้)
+node scripts/migrate-sqlite-to-pg.mjs --dry-run   # ดูจำนวนแถว SQLite ก่อนย้าย (อ่านอย่างเดียว)
+SQLITE_PATH=server/data/nursing.sqlite DATABASE_URL='postgres://...' pnpm db:import-sqlite  # ย้ายไป PostgreSQL
 ```
 
 วางไฟล์ `สถิติรายงานประจำเดือนฝ่ายการปี2569.xlsx` ไว้ที่ root ของโปรเจกต์ หรือระบุไฟล์/ปีเอง:
@@ -252,8 +277,10 @@ python scripts/extract.py --source "สถิติรายงานประ�
 
 ## ข้อจำกัดที่ทราบ
 
+- โหมด production ใช้ PostgreSQL เท่านั้น ไม่มีไฟล์สำรองจาก `dataset.json`; โหมดพัฒนา/ข้อมูลทดสอบยังเปิดไฟล์สำรองได้เพื่อทดสอบ
+- โหมด production ปฏิเสธการเริ่มเซิร์ฟเวอร์ถ้า `DB_DRIVER` ไม่ใช่ `postgres` หรือไม่ได้ตั้ง `DATABASE_URL`
 - การยืนยันตัวตนเป็นบัญชีในฐานข้อมูล (คุกกี้เซสชัน) ยังไม่มี SSO ของโรงพยาบาล
 - `/api/dataset` ส่งข้อมูลทั้งชุดให้ผู้ใช้ที่ล็อกอิน (ละเอียดเท่ากับ JSON ที่ฝังในบันเดิล)
 - ไฟล์ฐานข้อมูลจริง `server/data/*.sqlite`, `-wal`, `-shm` ถูก ignore ไม่ขึ้น Git
-- ไฟล์ข้อมูลจริง (`src/data/dataset.json`, `quality.json`, `server/assets/workbook.json`, `.xlsx` ต้นทาง)
+- ไฟล์ข้อมูลจริง (`apps/web/src/data/dataset.json`, `quality.json`, `server/assets/workbook.json`, `.xlsx` ต้นทาง)
   ถูก commit เพื่อให้ build ได้ — ควรใช้ repo แบบ private และเปลี่ยนเป็น public เฉพาะเมื่อย้ายข้อมูลจริงออกแล้ว

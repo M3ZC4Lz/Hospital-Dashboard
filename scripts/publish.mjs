@@ -5,9 +5,10 @@
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import { openDatabase, resolveDriver } from '../apps/backend/src/database.mjs';
 
 const DB_PATH = process.env.DB_PATH ?? 'server/data/nursing.sqlite';
+const DRIVER = resolveDriver();
 const PYTHON = process.env.PYTHON_BIN ?? (process.platform === 'win32' ? 'python' : 'python3');
 
 function run(command, args, label) {
@@ -29,12 +30,12 @@ try {
   run(PYTHON, ['scripts/extract.py', ...process.argv.slice(2)], '1/2 extract');
   run(process.execPath, ['scripts/import_all.mjs'], '2/2 import');
 
-  const dataset = JSON.parse(readFileSync('src/data/dataset.json', 'utf8'));
-  const db = new DatabaseSync(DB_PATH, { readOnly: true });
+  const dataset = JSON.parse(readFileSync('apps/web/src/data/dataset.json', 'utf8'));
+  const db = await openDatabase({ driver: DRIVER, dbPath: DB_PATH, users: false });
   try {
-    const seeded = db.prepare("SELECT COUNT(*) AS n FROM cells WHERE origin = 'seed'").get().n;
-    const total = db.prepare('SELECT COUNT(*) AS n FROM cells').get().n;
-    const metaRow = db.prepare("SELECT value FROM kv WHERE key = 'meta'").get();
+    const seeded = Number((await db.prepare("SELECT COUNT(*) AS n FROM cells WHERE origin = 'seed'").get()).n);
+    const total = Number((await db.prepare('SELECT COUNT(*) AS n FROM cells').get()).n);
+    const metaRow = await db.prepare("SELECT value FROM kv WHERE key = 'meta'").get();
     const version = metaRow ? JSON.parse(metaRow.value).dataVersion : null;
     const web = total - seeded;
 
@@ -50,7 +51,7 @@ try {
     if (checks.some(([, pass]) => !pass)) process.exitCode = 1;
     else console.log('เผยแพร่สำเร็จ — เซิร์ฟเวอร์ที่เปิดอยู่เห็นข้อมูลใหม่ทันที ไม่ต้องรีสตาร์ต');
   } finally {
-    db.close();
+    await db.close();
   }
 } catch (err) {
   fail(err instanceof Error ? err.message : String(err));

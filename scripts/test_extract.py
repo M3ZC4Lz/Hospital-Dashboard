@@ -17,8 +17,8 @@ for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(encoding="utf-8")
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA_FILE = ROOT / "src" / "data" / "dataset.json"
-QUALITY_FILE = ROOT / "src" / "data" / "quality.json"
+DATA_FILE = ROOT / "apps" / "web" / "src" / "data" / "dataset.json"
+QUALITY_FILE = ROOT / "apps" / "web" / "src" / "data" / "quality.json"
 
 
 def load():

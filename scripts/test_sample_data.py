@@ -16,10 +16,10 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SAMPLE = ROOT / "src" / "data" / "sample" / "dataset.json"
-SAMPLE_QUALITY = ROOT / "src" / "data" / "sample" / "quality.json"
-SAMPLE_BENCH = ROOT / "src" / "data" / "sample" / "benchmarks.json"
-REAL = ROOT / "src" / "data" / "dataset.json"
+SAMPLE = ROOT / "apps" / "web" / "src" / "data" / "sample" / "dataset.json"
+SAMPLE_QUALITY = ROOT / "apps" / "web" / "src" / "data" / "sample" / "quality.json"
+SAMPLE_BENCH = ROOT / "apps" / "web" / "src" / "data" / "sample" / "benchmarks.json"
+REAL = ROOT / "apps" / "web" / "src" / "data" / "dataset.json"
 
 checks = 0
 

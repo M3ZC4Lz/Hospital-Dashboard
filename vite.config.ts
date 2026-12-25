@@ -47,6 +47,9 @@ function userGuidePlugin() {
       mkdirSync(out, { recursive: true });
       cpSync(join(userGuideDir, 'index.html'), join(out, 'index.html'));
       cpSync(join(userGuideDir, 'images'), join(out, 'images'), { recursive: true });
+      if (existsSync(join(userGuideDir, 'manual.pdf'))) {
+        cpSync(join(userGuideDir, 'manual.pdf'), join(out, 'manual.pdf'));
+      }
     },
   };
 }
@@ -61,9 +64,9 @@ export default defineConfig({
     // แต่เซิร์ฟเวอร์ API ผูกกับ IPv4 ทำให้ proxy ต่อไม่ติดแล้วตอบ index.html กลับไป
     proxy: { '/api': process.env.VITE_API_TARGET ?? 'http://127.0.0.1:8787' },
   },
-  // server/*.test.mjs ใช้ node:test ไม่ใช่ vitest จึงไม่ควรถูก vitest เก็บไปรัน
+  // apps/backend/src/*.test.mjs ใช้ node:test ไม่ใช่ vitest จึงไม่ควรถูก vitest เก็บไปรัน
   test: {
     // server = node:test, e2e = Playwright จึงไม่ควรถูก vitest เก็บไปรัน
-    exclude: ['**/node_modules/**', '**/dist/**', 'server/**', 'e2e/**'],
+    exclude: ['**/node_modules/**', '**/dist/**', 'apps/backend/**', 'e2e/**'],
   },
 });

@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const ENTRY = join(ROOT, 'server', 'index.mjs');
+const ENTRY = join(ROOT, 'apps', 'backend', 'src', 'index.mjs');
 const PORT = Number(process.env.PORT ?? 8787);
 const HEALTH_URL = `http://127.0.0.1:${PORT}/api/health`;
 const HEALTH_INTERVAL_MS = Number(process.env.HEALTH_INTERVAL_MS ?? 30_000);

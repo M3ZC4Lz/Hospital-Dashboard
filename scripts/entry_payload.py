@@ -11,7 +11,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATASET = ROOT / "src" / "data" / "dataset.json"
+DATASET = ROOT / "apps" / "web" / "src" / "data" / "dataset.json"
 FLAG_BY_STATUS = {
     "ok": "ok",
     "zero": "zero",

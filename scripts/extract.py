@@ -42,7 +42,7 @@ _ARGS = _cli_args()
 SRC = Path(_ARGS.source) if _ARGS.source else Path(os.environ.get("SOURCE_XLSX", DEFAULT_SOURCE))
 DATA_YEAR = _ARGS.year or int(os.environ.get("DATA_YEAR", "2569"))
 CE_YEAR = DATA_YEAR - 543
-OUT = ROOT / "src" / "data"
+OUT = ROOT / "apps" / "web" / "src" / "data"
 IMPORTED_AT = os.environ.get("DATA_IMPORTED_AT", "2026-11-19")
 DATA_VERSION = os.environ.get("DATA_VERSION", f"v{DATA_YEAR}.1")
 
@@ -829,6 +829,30 @@ for ri, values in enumerate(pch_rows):
         if tv is not None:
             TOTALS.setdefault("HOSP", {})[mid] = tv
 
+# วันนอนย้อนหลังรายหอจากชีต 62–68 ใช้เฉพาะชื่อหอที่ตรงกับหน่วยงานในระบบ
+# คอลัมน์หออื่นและยอดรวมไม่รวมเข้ากับหอที่มีอยู่
+for short_year in range(62, 69):
+    sheet_name = str(short_year)
+    if sheet_name not in wb.sheetnames:
+        continue
+    historical = list(wb[sheet_name].iter_rows(values_only=True))
+    if len(historical) < 14 or "วันนอน" not in str(historical[0][0] or ""):
+        continue
+    header = historical[1]
+    ward_map = {"NS": "NS", "5": "W5", "6": "W6", "ICU": "ICU"}
+    for col, label in enumerate(header):
+        unit = ward_map.get(str(label or "").strip().upper())
+        if not unit:
+            continue
+        for mi, values in enumerate(historical[2:14]):
+            if str(values[0] or "").strip() != MONTHS_FULL[mi]:
+                continue
+            value, status = classify(values[col] if col < len(values) else None)
+            per = period(2500 + short_year - 543, mi)
+            add_row(unit, "ward_bed_days", per, value, status, sheet_name)
+            if unit == "ICU":
+                add_row(unit, "icu_bed_days", per, value, status, sheet_name)
+
 # 5) ชีต 69 วันนอนรายหอ
 bd = wb["69"]
 bd_rows = list(bd.iter_rows(values_only=True))
@@ -1520,7 +1544,6 @@ dataset = {
         "rowCount": len(rows),
         "sheetCount": len(wb.sheetnames),
         "privacy": "ข้อมูลรวมระดับเดือน/หน่วยงาน ไม่มีข้อมูลผู้ป่วยรายบุคคล",
-        "suppressionDefaultN": 5,
     },
     "categories": CATEGORY_LABEL,
     "units": UNITS,

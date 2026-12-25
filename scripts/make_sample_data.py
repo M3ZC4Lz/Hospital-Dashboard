@@ -20,9 +20,9 @@ import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-REAL = ROOT / "src" / "data" / "dataset.json"
-QUALITY = ROOT / "src" / "data" / "quality.json"
-OUT = ROOT / "src" / "data" / "sample"
+REAL = ROOT / "apps" / "web" / "src" / "data" / "dataset.json"
+QUALITY = ROOT / "apps" / "web" / "src" / "data" / "quality.json"
+OUT = ROOT / "apps" / "web" / "src" / "data" / "sample"
 
 YEAR = 2026
 MONTHS = list(range(1, 13))  # ม.ค.–ธ.ค. 2569 (ปีสมบูรณ์)
